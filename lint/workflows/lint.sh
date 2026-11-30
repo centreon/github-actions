@@ -62,8 +62,11 @@ trap 'rm -rf "${WORK:?}"' EXIT
   fi
 } > "${WORK}/jactionlint.yaml"
 
+# pyflakes is off, so that the result does not depend on what a runner has installed;
+# an argument of the caller comes later and wins
 jactionlint() {
-  "${HERE}/../lib/python-tool.sh" jactionlint "${JACTIONLINT_VERSION:?}" jactionlint --config-file "${WORK}/jactionlint.yaml" "$@"
+  "${HERE}/../lib/python-tool.sh" jactionlint "${JACTIONLINT_VERSION:?}" jactionlint \
+    --config-file "${WORK}/jactionlint.yaml" --pyflakes= "$@"
 }
 
 # extra arguments, split on purpose

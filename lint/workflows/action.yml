@@ -18,7 +18,7 @@ inputs:
     required: false
     default: ""
   arguments:
-    description: "More arguments for jactionlint, for example --profile default or files to check"
+    description: "More arguments for jactionlint, separated by spaces (none can hold a space): --profile default, files to check, ..."
     required: false
     default: ""
   working_directory:

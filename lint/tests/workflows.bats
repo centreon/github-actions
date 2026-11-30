@@ -76,10 +76,12 @@ real_lint() {
   [ "$(wc -l < "${CALLS}/config-0")" -eq 2 ]
 }
 
-@test "arguments are passed to jactionlint" {
-  lint ARGUMENTS="--profile default .github/workflows/ci.yml"
+@test "arguments are passed to jactionlint, after the options of the action" {
+  lint ARGUMENTS="--profile default --pyflakes=pyflakes .github/workflows/ci.yml"
   grep -qx -- "--profile" "${CALLS}/args-0"
   grep -qx -- ".github/workflows/ci.yml" "${CALLS}/args-0"
+  # pyflakes is off unless the caller turns it on: the last option wins
+  [ "$(grep -n -x -- "--pyflakes=" "${CALLS}/args-0" | cut -d: -f1)" -lt "$(grep -n -x -- "--pyflakes=pyflakes" "${CALLS}/args-0" | cut -d: -f1)" ]
 }
 
 @test "findings fail the step, and are printed again as annotations in a workflow" {

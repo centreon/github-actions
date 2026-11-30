@@ -39,7 +39,8 @@ Python environment otherwise. Nothing is downloaded and piped into a shell.
 checkout of the repository. The action gives it the configuration of the organisation:
 
 - **Rules**: the `correctness` profile, what actionlint checks, with shellcheck on the
-  `run` scripts for its errors only.
+  `run` scripts for its errors only. shellcheck is used when the runner has it (the
+  GitHub-hosted ones do); pyflakes is off, as it was in the repositories.
 - **Runner labels**: the self-hosted runners of the organisation (`runner-labels.txt`)
   are known, so `runs-on: centreon-ubuntu-26.04-small` is not reported.
 - **SHA pinning**: an action, a reusable workflow or a Docker image must be pinned to a
@@ -52,11 +53,11 @@ checkout of the repository. The action gives it the configuration of the organis
 
 A repository adapts this in three ways:
 
-| Need                                          | How                                                                                 |
-| --------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Another runner label, another tag-pinned call | The `extra_runner_labels` and `extra_ref_pinned` inputs, one entry per line         |
-| Anything else: stricter profile, ignores      | A `.github/jactionlint.yaml`, inherited after the configuration of the organisation |
-| One run with other options                    | The `arguments` input, for example `--profile default`                              |
+| Need                                          | How                                                                                           |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Another runner label, another tag-pinned call | The `extra_runner_labels` and `extra_ref_pinned` inputs, one entry per line                   |
+| Anything else: stricter profile, ignores      | A `.github/jactionlint.yaml`, inherited after the configuration of the organisation           |
+| One run with other options                    | The `arguments` input, separated by spaces: `--profile default`, `--pyflakes=pyflakes`, files |
 
 A key of `.github/jactionlint.yaml` replaces the same key of the organisation as a
 whole: a repository that sets `self-hosted-runner.labels` or the `policies` of
