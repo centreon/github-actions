@@ -119,3 +119,18 @@ check() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"no nfpm package definition found"* ]]
 }
+
+@test "a definition that is not valid YAML fails" {
+  printf 'name: "broken\narch: [\n' > "${REPO}/engine/packaging/broken.yaml"
+  check
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"package definitions checked"* ]]
+}
+
+@test "a multi-line summary is read by its first line" {
+  printf 'name: "centreon-engine"\narch: all\nversion: "1"\ndescription: >\n  Centreon Engine\n  in two lines.\nrpm:\n  summary: |\n\n    Centreon Broker\n    and more\n' > "${REPO}/engine/packaging/engine.yaml"
+  check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"centreon-engine: the rpm summary is shared by several packages (centreon-broker, centreon-engine)"* ]]
+  [[ "$output" != *"the synopsis is shared"* ]]
+}
