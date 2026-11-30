@@ -14,6 +14,10 @@ setup() {
   cat > "${BIN}/nfpm" << STUB
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ "\$1" == "--version" ]]; then
+  echo "GitVersion:    \${NFPM_VERSION:-2.43.4}"
+  exit 0
+fi
 while ((\$# > 0)); do
   case \$1 in
     --config) config=\$2; shift 2 ;;
@@ -81,6 +85,22 @@ refute() {
     echo "unexpectedly succeeded: $*"
     return 1
   fi
+}
+
+@test "an nfpm older than the first one reading variables in a description fails" {
+  package el9 NFPM_VERSION=2.38.0
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"nfpm 2.38.0 is too old: 2.39.0 or later is needed"* ]]
+  [ ! -d "${CALLS}/web" ]
+  package el9 NFPM_VERSION=2.39.0
+  [ "$status" -eq 0 ]
+}
+
+@test "a missing nfpm fails with its own message" {
+  rm "${BIN}/nfpm"
+  package el9
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"nfpm is not installed"* ]]
 }
 
 @test "an rpm carries the distribution in DIST and lands in the working directory" {
@@ -210,7 +230,7 @@ refute() {
 }
 
 @test "the signing key is removed when the build fails" {
-  printf '#!/bin/sh\necho "$RPM_SIGNING_KEY_FILE" > "%s/key-path"\nexit 3\n' "$CALLS" > "${BIN}/nfpm"
+  printf '#!/bin/sh\n[ "$1" = "--version" ] && echo "GitVersion: 2.43.4" && exit 0\necho "$RPM_SIGNING_KEY_FILE" > "%s/key-path"\nexit 3\n' "$CALLS" > "${BIN}/nfpm"
   package el9
   [ "$status" -eq 3 ]
   [ ! -e "$(cat "${CALLS}/key-path")" ]

@@ -13,6 +13,15 @@ error() {
 export COMMIT_HASH
 [[ "$PACKAGE_EXTENSION" == "rpm" || "$PACKAGE_EXTENSION" == "deb" ]] || error "unknown package extension '${PACKAGE_EXTENSION}'"
 
+# nfpm only reads variables in a description since 2.39.0: an older one would ship
+# "${COMMIT_HASH}" as is
+NFPM_MINIMUM_VERSION="2.39.0"
+nfpm_version=$(nfpm --version 2> /dev/null | sed -n 's/^GitVersion: *v\{0,1\}//p' || true)
+[[ "$nfpm_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || error "nfpm is not installed, or does not give its version"
+if [[ "$(printf '%s\n' "$NFPM_MINIMUM_VERSION" "$nfpm_version" | sort -V | head -1)" != "$NFPM_MINIMUM_VERSION" ]]; then
+  error "nfpm ${nfpm_version} is too old: ${NFPM_MINIMUM_VERSION} or later is needed"
+fi
+
 # ---- version, release and distribution, read by the nfpm configurations ----------------
 if [[ -n "${INPUT_VERSION:-}" ]]; then
   export VERSION="$INPUT_VERSION"

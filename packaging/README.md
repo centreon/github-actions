@@ -80,7 +80,8 @@ when the two disagree.
 The action builds one package per nfpm configuration matching `nfpm_file_pattern` (one
 or several patterns) into the working directory, saves the packages in the cache under
 `cache_key` and, with `upload_artifacts: "true"`, uploads them as an artifact kept one
-day. `nfpm` must be installed: the packaging images provide it.
+day. `nfpm` 2.39.0 or later must be installed (the packaging images provide it): it is
+the first version reading variables in a description, and an older one fails the step.
 
 This repository is public and holds no key: the signing key is an input, read from the
 secrets of the calling repository. It is written outside the workspace and removed when
