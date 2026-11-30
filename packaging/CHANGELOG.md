@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/centreon/github-actions/compare/packaging/v1.0.0...packaging/v1.0.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **packaging:** accept a major version that is not a Centreon one in nfpm ([#14](https://github.com/centreon/github-actions/issues/14)) ([bf2f02d](https://github.com/centreon/github-actions/commit/bf2f02d5b85ea6452e4c601d5d963b11fc5508e7))
+
 ## 1.0.0 (2026-11-30)
 
 
