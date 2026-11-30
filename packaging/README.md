@@ -2,10 +2,11 @@
 
 Actions shared by the packaging jobs.
 
-| Action                    | Purpose                                                                 |
-| ------------------------- | ----------------------------------------------------------------------- |
-| `packaging/parse-distrib` | Give the package extension, the naming and the family of a distribution |
-| `packaging/nfpm`          | Build rpm or deb packages with nfpm, cache them and upload them         |
+| Action                         | Purpose                                                                 |
+| ------------------------------ | ----------------------------------------------------------------------- |
+| `packaging/parse-distrib`      | Give the package extension, the naming and the family of a distribution |
+| `packaging/nfpm`               | Build rpm or deb packages with nfpm, cache them and upload them         |
+| `packaging/check-descriptions` | Check that every package has its own synopsis and rpm summary           |
 
 ## Parse distrib
 
@@ -154,3 +155,28 @@ and differ between repositories. Every repository changes `@COMMIT_HASH@` to
 
 The packaging of centreon-plugin-packs builds one package per pack from a template and
 keeps its own action.
+
+## Check package descriptions
+
+```yaml
+- name: Check package descriptions
+  uses: centreon/github-actions/packaging/check-descriptions@packaging/v1
+```
+
+A lint step, to run once per pull request after a checkout. It reads every tracked YAML
+file that sits under a `packaging` directory and holds `name`, `arch` and `version`: the
+nfpm package definitions. The first line of `description` is the synopsis of a deb (`apt
+search`, `apt show`), and `rpm.summary` the one of an rpm, the synopsis standing for it
+when it is not set. The step fails when:
+
+- a description is empty, or an rpm summary is blank;
+- two packages share a synopsis or a summary, whatever the case;
+- the synopsis or the summary of a `<package>-debuginfo` package does not name
+  `<package>`.
+
+`paths` limits the check to the files it lists, and `working_directory` runs it in
+another directory. The script needs PyYAML: it uses the one of the runner, and installs
+a pinned version in a temporary environment when there is none.
+
+It is the `check-package-descriptions.py` script of centreon, centreon-collect and
+centreon-modules, unchanged: a repository replaces its copy with this step.

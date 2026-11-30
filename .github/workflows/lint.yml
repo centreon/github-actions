@@ -114,6 +114,10 @@ jobs:
           [[ "$DESTINATION" == "s3://centreon-download/public/smoke-test/smoke-test-1.0.0.tar.gz" ]]
           tar tzf "$SOURCE_FILE" | grep -q "^smoke-test-1.0.0/sources-delivery/action.yml$"
 
+      # checks the one package definition of this repository, the smoke test of packaging/nfpm
+      - name: Smoke test the wiring of packaging/check-descriptions
+        uses: $/packaging/check-descriptions
+
   # most callers of the packaging actions run in a container, where paths differ
   smoke-container:
     name: smoke (${{ matrix.name }})
