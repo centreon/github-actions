@@ -1,0 +1,42 @@
+name: "Lint workflows"
+description: "Lint the workflows and the composite actions of a repository with jactionlint and the configuration of the organisation"
+inputs:
+  version:
+    description: "Version of jactionlint"
+    required: false
+    default: "2.6.0"
+  config_file:
+    description: "Configuration of the repository, whose keys win over the ones of the organisation. Default: .github/jactionlint.yaml when it exists"
+    required: false
+    default: ""
+  extra_runner_labels:
+    description: "Labels of self-hosted runners to accept besides the ones of the organisation, one glob per line"
+    required: false
+    default: ""
+  extra_ref_pinned:
+    description: "What may be called by a tag or a branch besides what the organisation releases, one pattern per line (owner/*, owner/repo, owner/repo/path)"
+    required: false
+    default: ""
+  arguments:
+    description: "More arguments for jactionlint, for example --profile default or files to check"
+    required: false
+    default: ""
+  working_directory:
+    description: "Directory of the repository to check"
+    required: false
+    default: "."
+
+runs:
+  using: "composite"
+  steps:
+    - name: Lint workflows and actions
+      shell: bash
+      working-directory: ${{ inputs.working_directory }}
+      env:
+        JACTIONLINT_VERSION: ${{ inputs.version }}
+        CONFIG_FILE: ${{ inputs.config_file }}
+        EXTRA_RUNNER_LABELS: ${{ inputs.extra_runner_labels }}
+        EXTRA_REF_PINNED: ${{ inputs.extra_ref_pinned }}
+        ARGUMENTS: ${{ inputs.arguments }}
+      # the variable, not the context: only the variable is right in a container job
+      run: '"${GITHUB_ACTION_PATH}/lint.sh"'

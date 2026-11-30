@@ -17,7 +17,6 @@ defaults:
     shell: bash
 
 env:
-  JACTIONLINT_VERSION: "2.6.0"
   BATS_VERSION: "1.13.0"
   ZIZMOR_VERSION: "1.32.0"
 
@@ -73,8 +72,14 @@ jobs:
       - name: Zizmor
         run: pipx run "zizmor==${ZIZMOR_VERSION}" --offline .
 
-      - name: Jactionlint
-        run: pipx run "jactionlint==${JACTIONLINT_VERSION}"
+      # the shared lint actions, on this repository: their smoke test too
+      - name: Lint workflows and actions
+        uses: $/lint/workflows
+
+      - name: Lint YAML files
+        uses: $/lint/yaml
+        with:
+          paths: .github ./*/*/action.yml ./*/tests/smoke
 
       - name: Smoke test the wiring of packaging/parse-distrib
         id: parse-distrib-smoke
