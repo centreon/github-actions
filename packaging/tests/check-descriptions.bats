@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 
-# check.sh runs in a small git repository holding nfpm package definitions.
+# The check runs in a small git repository holding nfpm package definitions.
 
 setup() {
-  CHECK="${BATS_TEST_DIRNAME}/../check-descriptions/check.sh"
+  CHECK="${BATS_TEST_DIRNAME}/../check-descriptions/check-descriptions.sh"
   REPO="${BATS_TEST_TMPDIR}/repository"
   mkdir -p "${REPO}/broker/packaging" "${REPO}/engine/packaging"
   git init --quiet "$REPO"
@@ -118,4 +118,31 @@ check() {
   check
   [ "$status" -ne 0 ]
   [[ "$output" == *"no nfpm package definition found"* ]]
+}
+
+@test "a definition that is not valid YAML fails, naming the file" {
+  printf 'name: "broken\narch: [\n' > "${REPO}/engine/packaging/broken.yaml"
+  check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error file=engine/packaging/broken.yaml::this file cannot be read as YAML"* ]]
+}
+
+@test "a multi-line summary is read by its first line" {
+  printf 'name: "centreon-engine"\narch: all\nversion: "1"\ndescription: >\n  Centreon Engine\n  in two lines.\nrpm:\n  summary: |\n\n    Centreon Broker\n    and more\n' > "${REPO}/engine/packaging/engine.yaml"
+  check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"centreon-engine: the rpm summary is shared by several packages (centreon-broker, centreon-engine)"* ]]
+  [[ "$output" != *"the synopsis is shared"* ]]
+}
+
+@test "a runner without yq fails with its own message" {
+  mkdir "${BATS_TEST_TMPDIR}/bin"
+  for tool in bash git env sort; do
+    ln -s "$(command -v "$tool")" "${BATS_TEST_TMPDIR}/bin/${tool}"
+  done
+  git -C "$REPO" add -A
+  cd "$REPO"
+  run env -i PATH="${BATS_TEST_TMPDIR}/bin" "$CHECK"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"yq is needed"* ]]
 }

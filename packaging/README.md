@@ -175,8 +175,8 @@ when it is not set. The step fails when:
   `<package>`.
 
 `paths` limits the check to the files it lists, and `working_directory` runs it in
-another directory. The script needs PyYAML: it uses the one of the runner, and installs
-a pinned version in a temporary environment when there is none.
+another directory. The step needs `yq`, which the GitHub-hosted runners provide.
 
-It is the `check-package-descriptions.py` script of centreon, centreon-collect and
-centreon-modules, unchanged: a repository replaces its copy with this step.
+It gives the errors of the `check-package-descriptions.py` script of centreon,
+centreon-collect and centreon-modules, without Python: a repository replaces its copy
+with this step.
