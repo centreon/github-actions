@@ -108,7 +108,9 @@ configuration: its relative paths start there. The action gives it:
 | The variables of the job                           | As they are: set them with `env:` on the job, or through `$GITHUB_ENV`            |
 
 `NEXT_MAJOR_VERSION` follows the versions of Centreon: six months later before 26.10
-(`24.04` then `24.10`), the next month since (`26.10` then `26.11`).
+(`24.04` then `24.10`), the next month since (`26.10` then `26.11`). It is only set when
+`major_version` is such a version: a dependency versioned on its own (`8`, `1.2`) gets
+`MAJOR_VERSION` alone.
 
 ```yaml
 description: |

@@ -46,22 +46,24 @@ else
 fi
 
 # the major version after this one, for the dependencies bounded by it: versions were
-# biannual (24.04, 24.10, ...) before 26.10 and are monthly since
+# biannual (24.04, 24.10, ...) before 26.10 and are monthly since. A package that has its
+# own versions (a dependency, "8" or "1.2") gets no next version.
 if [[ -n "${INPUT_MAJOR_VERSION:-}" ]]; then
   export MAJOR_VERSION="$INPUT_MAJOR_VERSION"
-  [[ "$MAJOR_VERSION" =~ ^([0-9]+)\.([0-9]+) ]] || error "major_version '${MAJOR_VERSION}' is not YY.MM"
-  major_left=${BASH_REMATCH[1]}
-  major_right=${BASH_REMATCH[2]}
-  if ((10#$major_left * 100 + 10#$major_right < 2610)); then
-    if [[ "$major_right" == "04" ]]; then
-      export NEXT_MAJOR_VERSION="${major_left}.10"
+  if [[ "$MAJOR_VERSION" =~ ^([0-9]{2})\.([0-9]{2})$ ]]; then
+    major_left=${BASH_REMATCH[1]}
+    major_right=${BASH_REMATCH[2]}
+    if ((10#$major_left * 100 + 10#$major_right < 2610)); then
+      if [[ "$major_right" == "04" ]]; then
+        export NEXT_MAJOR_VERSION="${major_left}.10"
+      else
+        export NEXT_MAJOR_VERSION="$((10#$major_left + 1)).04"
+      fi
+    elif [[ "$major_right" == "12" ]]; then
+      export NEXT_MAJOR_VERSION="$((10#$major_left + 1)).01"
     else
-      export NEXT_MAJOR_VERSION="$((major_left + 1)).04"
+      export NEXT_MAJOR_VERSION="${major_left}.$((10#$major_right + 1))"
     fi
-  elif [[ "$major_right" == "12" ]]; then
-    export NEXT_MAJOR_VERSION="$((major_left + 1)).01"
-  else
-    export NEXT_MAJOR_VERSION="${major_left}.$((10#$major_right + 1))"
   fi
 fi
 
