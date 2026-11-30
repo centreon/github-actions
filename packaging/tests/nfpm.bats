@@ -175,11 +175,18 @@ refute() {
   [ "$(given web NEXT_MAJOR_VERSION)" = "26.04" ]
 }
 
-@test "a malformed major version fails" {
-  package el9 INPUT_MAJOR_VERSION=next
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"is not YY.MM"* ]]
-  [ ! -d "${CALLS}/web" ]
+@test "a major version that is not a Centreon one gives no next version" {
+  package el9 INPUT_VERSION= INPUT_MAJOR_VERSION=8 INPUT_MINOR_VERSION=4
+  [ "$status" -eq 0 ]
+  [ "$(given web VERSION)" = "8.4" ]
+  [ "$(given web MAJOR_VERSION)" = "8" ]
+  [ "$(given web NEXT_MAJOR_VERSION)" = "unset" ]
+  rm -r "${CALLS}/web"
+  package el9 INPUT_MAJOR_VERSION=0.12
+  [ "$(given web NEXT_MAJOR_VERSION)" = "unset" ]
+  rm -r "${CALLS}/web"
+  package el9 INPUT_MAJOR_VERSION=26.10.1
+  [ "$(given web NEXT_MAJOR_VERSION)" = "unset" ]
 }
 
 @test "the variables of the job reach the configurations" {
