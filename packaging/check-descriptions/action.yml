@@ -1,0 +1,22 @@
+name: "Check package descriptions"
+description: "Check that every nfpm package of a repository has its own synopsis and rpm summary"
+inputs:
+  paths:
+    description: "Files to check, separated by spaces or new lines. Default: every tracked YAML file"
+    required: false
+    default: ""
+  working_directory:
+    description: "Directory of the repository to check"
+    required: false
+    default: "."
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check package descriptions
+      shell: bash
+      working-directory: ${{ inputs.working_directory }}
+      env:
+        PATHS: ${{ inputs.paths }}
+      # the variable, not the context: only the variable is right in a container job
+      run: '"${GITHUB_ACTION_PATH}/check.sh"'

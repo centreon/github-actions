@@ -6,11 +6,11 @@ The repository is a set of **packages**: a package is a top-level directory, ver
 and released on its own, that holds one action or several actions built on the same
 code. Each package documents its actions in its own `README.md`.
 
-| Package                                    | Actions                                                             |
-| ------------------------------------------ | ------------------------------------------------------------------- |
-| [`pulp`](pulp/README.md)                   | `pulp/package-delivery`, `pulp/promote-to-stable`, `pulp/setup-cli` |
-| [`download-site`](download-site/README.md) | `download-site/sources-delivery`, `download-site/publication`       |
-| [`packaging`](packaging/README.md)         | `packaging/parse-distrib`                                           |
+| Package                                    | Actions                                                                     |
+| ------------------------------------------ | --------------------------------------------------------------------------- |
+| [`pulp`](pulp/README.md)                   | `pulp/package-delivery`, `pulp/promote-to-stable`, `pulp/setup-cli`         |
+| [`download-site`](download-site/README.md) | `download-site/sources-delivery`, `download-site/publication`               |
+| [`packaging`](packaging/README.md)         | `packaging/parse-distrib`, `packaging/nfpm`, `packaging/check-descriptions` |
 
 ## Usage
 
