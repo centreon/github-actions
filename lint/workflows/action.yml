@@ -4,7 +4,7 @@ inputs:
   version:
     description: "Version of jactionlint"
     required: false
-    default: "2.6.0"
+    default: "2.7.0"
   config_file:
     description: "Configuration of the repository, whose keys win over the ones of the organisation. Default: .github/jactionlint.yaml when it exists"
     required: false

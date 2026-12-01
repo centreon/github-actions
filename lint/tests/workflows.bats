@@ -10,18 +10,18 @@ setup() {
 
 # runs lint.sh with the stand-in of uvx, and the given NAME=value variables
 lint() {
-  run env -i PATH="$BIN" RUNNER_TEMP="$RUNNER_TEMP" JACTIONLINT_VERSION=2.6.0 "$@" "$LINT"
+  run env -i PATH="$BIN" RUNNER_TEMP="$RUNNER_TEMP" JACTIONLINT_VERSION=2.7.0 "$@" "$LINT"
 }
 
 # runs lint.sh with the real jactionlint
 real_lint() {
-  run env PATH="$REAL_PATH" RUNNER_TEMP="$RUNNER_TEMP" JACTIONLINT_VERSION=2.6.0 "$@" "$LINT"
+  run env PATH="$REAL_PATH" RUNNER_TEMP="$RUNNER_TEMP" JACTIONLINT_VERSION=2.7.0 "$@" "$LINT"
 }
 
 @test "jactionlint runs pinned, with the configuration written for the run" {
   lint
   [ "$status" -eq 0 ]
-  grep -qx -- "jactionlint==2.6.0" "${CALLS}/args-0"
+  grep -qx -- "jactionlint==2.7.0" "${CALLS}/args-0"
   grep -qx -- "--config-file" "${CALLS}/args-0"
   [ -z "$(ls -A "$RUNNER_TEMP")" ]
 }

@@ -17,9 +17,9 @@ setup() {
   rm "${BIN}/uvx"
   printf '#!%s\nprintf "%%s " "$@" > "%s/pipx"\n' "$BASH" "$CALLS" > "${BIN}/pipx"
   chmod +x "${BIN}/pipx"
-  run env -i PATH="$BIN" "$TOOL" jactionlint 2.6.0 jactionlint -h
+  run env -i PATH="$BIN" "$TOOL" jactionlint 2.7.0 jactionlint -h
   [ "$status" -eq 0 ]
-  [ "$(cat "${CALLS}/pipx")" = "run --spec jactionlint==2.6.0 jactionlint -h " ]
+  [ "$(cat "${CALLS}/pipx")" = "run --spec jactionlint==2.7.0 jactionlint -h " ]
 }
 
 @test "the status of the tool is the one of the script" {
