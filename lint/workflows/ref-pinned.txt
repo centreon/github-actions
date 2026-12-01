@@ -1,0 +1,4 @@
+# What may be called by a tag or a branch instead of a commit SHA, one pattern per line
+# ("owner/*", "owner/repo" or "owner/repo/path"): what the organisation releases itself.
+centreon/security-tools/*
+centreon/github-actions/*
