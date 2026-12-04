@@ -143,7 +143,7 @@ legacy_release_component() {
   refresh_pulp_token
   latest=$(pulp deb repository show --name "$STABLE_LEGACY_REPOSITORY_NAME" | jq -r '.latest_version_href')
   if ! rcs=$(
-    curl -fsSL --retry 3 --retry-delay 5 -H "Authorization: Bearer $PULP_TOKEN" -G \
+    curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -H "Authorization: Bearer $PULP_TOKEN" -G \
       --data-urlencode "package=$package_href" \
       --data-urlencode "repository_version=$latest" \
       --data-urlencode "limit=100" \

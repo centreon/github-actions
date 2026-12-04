@@ -382,7 +382,7 @@ lookup_deb_content() {
   # seconds earlier (stale read)
   local endpoint=$1 query=$2 out attempt
   for attempt in 1 2 3 4 5; do
-    out=$(curl -fsSL --retry 3 --retry-delay 5 -H "Authorization: Bearer $PULP_TOKEN" -G \
+    out=$(curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -H "Authorization: Bearer $PULP_TOKEN" -G \
       --data-urlencode "limit=1" \
       $query \
       "$PULP_URL/$PULP_DOMAIN/api/v3/content/deb/$endpoint/" | jq -r '.results[0].pulp_href // empty') || out=""
@@ -423,10 +423,19 @@ resolve_task_content() {
   done
   content=$(lookup_deb_content "$endpoint" "$fallback_query")
   if [[ -z "$content" ]]; then
-    echo "::error::Cannot resolve the created deb content for task $task_href" >&2
+    echo "[WARN] Cannot resolve the created deb content for task $task_href" >&2
     return 1
   fi
   echo "$content"
+}
+
+# upload a deb as unassociated content, echoes the task href
+upload_orphan_deb() {
+  pulp_upload \
+    -F "file=@\"$1\"" \
+    -F "relative_path=$POOL_PATH/$1" \
+    -F "pulp_labels=$PULP_LABELS" \
+    "$PULP_URL/$PULP_DOMAIN/api/v3/content/deb/packages/"
 }
 
 # emit the release-component hrefs a package is associated with
@@ -562,11 +571,7 @@ for i in "${!ORPHAN_FILES[@]}"; do
     refresh_pulp_token
     assert_not_in_stable "$FILE"
     echo "[INFO] Uploading $FILE to $POOL_PATH/ ($SUITE/main, module $MODULE_NAME)"
-    pulp_upload \
-      -F "file=@\"$FILE\"" \
-      -F "relative_path=$POOL_PATH/$FILE" \
-      -F "pulp_labels=$PULP_LABELS" \
-      "$PULP_URL/$PULP_DOMAIN/api/v3/content/deb/packages/" > "$UPLOAD_DIR/$i.task"
+    upload_orphan_deb "$FILE" > "$UPLOAD_DIR/$i.task"
   ) &
   while (($(jobs -rp | wc -l) >= MAX_PARALLEL_UPLOADS)); do
     wait -n || true
@@ -587,8 +592,12 @@ done
 for i in "${!ORPHAN_FILES[@]}"; do
   refresh_pulp_token
   (
-    resolve_task_content "$(cat "$UPLOAD_DIR/$i.task")" "packages" \
-      "--data-urlencode sha256=${ORPHAN_SHA256S[$i]} --data-urlencode relative_path=$POOL_PATH/${ORPHAN_FILES[$i]}" > "$UPLOAD_DIR/$i.content"
+    resolve() {
+      resolve_task_content "$1" "packages" \
+        "--data-urlencode sha256=${ORPHAN_SHA256S[$i]} --data-urlencode relative_path=$POOL_PATH/${ORPHAN_FILES[$i]}"
+    }
+    upload() { upload_orphan_deb "${ORPHAN_FILES[$i]}"; }
+    resolve_with_reupload "$(cat "$UPLOAD_DIR/$i.task")" resolve upload > "$UPLOAD_DIR/$i.content"
   ) &
   while (($(jobs -rp | wc -l) >= MAX_PARALLEL_UPLOADS)); do
     wait -n || true
