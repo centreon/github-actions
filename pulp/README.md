@@ -96,7 +96,7 @@ deliver-installer:
   the testing repository. Stable is reached through a promotion, not by this action.
 - A repository keeps one build per `installer_os`: the delivery removes the builds it
   supersedes in that segment and leaves the other segments alone.
-- Delivering the same file again is a no-op.
+- Delivering the same file again reuses the content unit Pulp already holds.
 - The action ends by fetching the file from its served url with the OIDC token, and
   fails if it is not served.
 

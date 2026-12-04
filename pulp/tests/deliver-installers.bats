@@ -12,6 +12,8 @@ setup() {
 
   # REPOSITORY_EXISTS=0: the repository lookup answers an empty list
   # STALE=1: the repository already holds an older build in two os segments
+  # CONTENT_STATUS: what the content host answers to an authenticated request
+  # UNREADABLE: an api path that fails, as on a 5xx
   cat > "${STUB_DIR}/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 url="${*: -1}"
@@ -20,6 +22,14 @@ auth=anonymous
 method=GET
 [[ " $* " == *" -X POST "* || " $* " == *" -d "* || " $* " == *" --data "* || " $* " == *"@"* ]] && method=POST
 echo "$method $auth $url" >> "${STUB_DIR}/calls"
+if [[ "$method" == POST && "$url" == */modify/ ]]; then
+  for arg in "$@"; do
+    [[ "$arg" == @* ]] && echo "BODY $(cat "${arg#@}")" >> "${STUB_DIR}/calls"
+  done
+fi
+if [[ -n "${UNREADABLE:-}" && "$method" == GET && "$url" == *"$UNREADABLE"* ]]; then
+  exit 22
+fi
 status_wanted=0
 [[ " $* " == *"%{http_code}"* ]] && status_wanted=1
 answer() { # body, status: the status follows the body when the caller asked for it
@@ -61,7 +71,7 @@ case "$url" in
     ;;
   https://content.invalid/*)
     # a guarded distribution only serves authenticated requests
-    if [[ "$auth" == bearer ]]; then printf '200'; else printf '404'; fi
+    if [[ "$auth" == bearer ]]; then printf '%s' "${CONTENT_STATUS:-200}"; else printf '404'; fi
     ;;
   *)
     echo "unexpected url $url" >> "${STUB_DIR}/calls"
@@ -79,7 +89,7 @@ STUB
 
 # deliver <env...> : the environment of the action step, plus the stand-in switches
 deliver() {
-  run env -i PATH="${STUB_DIR}/bin:${PATH}" STUB_DIR="$STUB_DIR" \
+  run env -i PATH="${STUB_DIR}/bin:${PATH}" STUB_DIR="$STUB_DIR" GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" \
     MODULE_NAME=some-module MAJOR_VERSION=26.10 STABILITY=unstable RELEASE_TYPE= \
     INSTALLER_PATH="$INSTALLER" INSTALLER_NAME=build-2.bin INSTALLER_OS=el9 FAMILY=installers \
     PULP_URL=https://pulp.invalid PULP_CONTENT_URL=https://content.invalid \
@@ -154,4 +164,36 @@ deliver() {
   [[ "$output" == *"removing 1 superseded unit(s)"* ]]
   [[ "$output" == *"files/old-el9/"* ]]
   [[ "$output" != *"files/old-el10/"* ]]
+}
+
+@test "only the superseded units are in the removal request" {
+  deliver STALE=1
+  [ "$status" -eq 0 ]
+  grep -qx 'BODY {"remove_content_units":\["/pulp/default/api/v3/content/file/files/old-el9/"\]}' "${STUB_DIR}/calls"
+}
+
+@test "the content href is the output of the action" {
+  deliver
+  [ "$status" -eq 0 ]
+  grep -qx "content_href=/pulp/default/api/v3/content/file/files/new/" "${BATS_TEST_TMPDIR}/output"
+}
+
+@test "a file that is not served fails the delivery" {
+  deliver CONTENT_STATUS=404
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"build-2.bin is not served at https://content.invalid/default/installers/some-module/26.10/unstable/el9/build-2.bin"* ]]
+  [ ! -s "${BATS_TEST_TMPDIR}/output" ]
+}
+
+@test "a repository that cannot be read after the upload is an error, not nothing to remove" {
+  deliver STALE=1 UNREADABLE=/api/v3/repositories/file/file/1/
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not be read to remove its superseded builds"* ]]
+}
+
+@test "a content listing that fails after the upload is an error, not nothing to remove" {
+  deliver STALE=1 UNREADABLE=repository_version=
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not be listed to remove its superseded builds"* ]]
+  [[ "$output" != *"nothing superseded to remove"* ]]
 }

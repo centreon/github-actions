@@ -127,7 +127,7 @@ else
   wait_task_race "$TASK_HREF" || { rc=$?; [[ $rc -eq 2 ]] && echo "::error::upload of $INSTALLER_NAME hit a retryable Pulp failure; re-run the job"; echo "::error::upload of $INSTALLER_NAME failed"; exit 1; }
   CONTENT_HREF=$(
     content_curl -fsSL "$PULP_URL$TASK_HREF" | jq -r '.created_resources[] | select(contains("/content/file/files/"))' | head -1
-  )
+  ) || CONTENT_HREF=""
   CONTENT_ACTION="uploaded"
 fi
 
@@ -136,14 +136,18 @@ fi
 # A delivery repository keeps a single build of the installer and the file plugin has no
 # --retain-package-versions, so superseded builds are removed explicitly.
 echo "[INFO] removing superseded installers from $REPOSITORY_NAME"
+# an api that cannot be read is an error, never "nothing to remove": the previous build
+# would stay served next to the new one
 SUPERSEDED=$(
-  content_curl -fsSL "$PULP_URL$REPOSITORY_HREF" 2>/dev/null | jq -r '.latest_version_href // empty'
-)
+  content_curl -fsSL "$PULP_URL$REPOSITORY_HREF" | jq -r '.latest_version_href // empty'
+) || { echo "::error::$INSTALLER_NAME was uploaded, but $REPOSITORY_NAME could not be read to remove its superseded builds"; exit 1; }
 if [[ -n "$SUPERSEDED" ]]; then
+  REPOSITORY_CONTENT=$(
+    content_curl -fsSL "$PULP_URL/$PULP_DOMAIN/api/v3/content/file/files/?repository_version=$SUPERSEDED&limit=1000"
+  ) || { echo "::error::$INSTALLER_NAME was uploaded, but the content of $REPOSITORY_NAME could not be listed to remove its superseded builds"; exit 1; }
   mapfile -t STALE_HREFS < <(
-    content_curl -fsSL "$PULP_URL/$PULP_DOMAIN/api/v3/content/file/files/?repository_version=$SUPERSEDED&limit=1000" 2>/dev/null |
-      jq -r --arg keep "$CONTENT_HREF" --arg prefix "$INSTALLER_OS/" \
-        '.results[] | select(.pulp_href != $keep) | select(.relative_path | startswith($prefix)) | .pulp_href'
+    jq -r --arg keep "$CONTENT_HREF" --arg prefix "$INSTALLER_OS/" \
+      '.results[] | select(.pulp_href != $keep) | select(.relative_path | startswith($prefix)) | .pulp_href' <<< "$REPOSITORY_CONTENT"
   )
   if ((${#STALE_HREFS[@]} > 0)); then
     printf '[INFO] removing %d superseded unit(s): %s\n' "${#STALE_HREFS[@]}" "${STALE_HREFS[*]}"
