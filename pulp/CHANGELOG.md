@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/centreon/github-actions/compare/pulp/v1.0.0...pulp/v1.0.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **pulp:** retry transient Pulp API errors ([#20](https://github.com/centreon/github-actions/issues/20)) ([0e2526e](https://github.com/centreon/github-actions/commit/0e2526e5e29fb762afe39eced611f79e18b1dce5))
+
 ## 1.0.0 (2026-11-25)
 
 
