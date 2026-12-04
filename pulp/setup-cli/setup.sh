@@ -71,8 +71,19 @@ pulp config create --overwrite \
   --timeout 0
 
 # fail fast on connectivity issues, scripts cannot distinguish
-# a missing resource from an unreachable server otherwise
-if ! pulp status > /dev/null; then
-  echo "::error::Pulp server ${PULP_URL} is not reachable"
-  exit 1
-fi
+# a missing resource from an unreachable server otherwise; retried with
+# backoff, the api gateway answers the odd 502
+STATUS_DELAYS=(10 20 40 60)
+for ((attempt = 1; ; attempt++)); do
+  if status_error=$(pulp status 2>&1 > /dev/null); then
+    break
+  fi
+  if ((attempt > ${#STATUS_DELAYS[@]})); then
+    echo "$status_error" >&2
+    echo "::error::Pulp server ${PULP_URL} is not reachable"
+    exit 1
+  fi
+  delay=${STATUS_DELAYS[$((attempt - 1))]}
+  echo "[WARN] pulp status attempt $attempt/$((${#STATUS_DELAYS[@]} + 1)) failed: $(echo "$status_error" | tr '\n' ' ' | head -c 300), retrying in ${delay}s"
+  sleep "$delay"
+done

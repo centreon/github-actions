@@ -85,3 +85,40 @@ states() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"still running"* ]]
 }
+
+# resolve_with_reupload <resolve outcomes...>: each resolve consumes one outcome
+# (a content href, or "none"); every upload is counted
+reupload() {
+  printf '%s\n' "$@" > "${STUB_DIR}/resolves"
+  run bash -c 'source "$1"
+    resolve() {
+      local line; line=$(head -n 1 "$STUB_DIR/resolves"); sed -i 1d "$STUB_DIR/resolves"
+      echo "$1" >> "$STUB_DIR/resolved"
+      [[ "$line" != none ]] && echo "$line"
+    }
+    upload() { echo upload >> "$STUB_DIR/uploads"; echo "/tasks/$(wc -l < "$STUB_DIR/uploads")/"; }
+    resolve_with_reupload /tasks/0/ resolve upload' _ "${BATS_TEST_DIRNAME}/../lib/api.sh"
+}
+
+@test "a resolved upload is not uploaded again" {
+  reupload /content/1/
+  [ "$status" -eq 0 ]
+  [ "$output" = /content/1/ ]
+  [ ! -e "${STUB_DIR}/uploads" ]
+}
+
+@test "an upload that produced no content is uploaded again" {
+  reupload none /content/1/
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"uploading again (attempt 2/3)"* ]]
+  [ "${lines[-1]}" = /content/1/ ]
+  [ "$(wc -l < "${STUB_DIR}/uploads")" -eq 1 ]
+  [ "$(tail -n 1 "${STUB_DIR}/resolved")" = /tasks/1/ ]
+}
+
+@test "an upload is retried twice at most" {
+  reupload none none none none
+  [ "$status" -eq 1 ]
+  [ "$(wc -l < "${STUB_DIR}/uploads")" -eq 2 ]
+  [ "$(wc -l < "${STUB_DIR}/resolved")" -eq 3 ]
+}
