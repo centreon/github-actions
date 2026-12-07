@@ -1,0 +1,2 @@
+# Labels of the self-hosted runners of the organisation, one glob per line.
+centreon-*

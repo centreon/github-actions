@@ -110,6 +110,25 @@ pulp_upload() {
   return 1
 }
 
+# resolve the content of an upload task; when the task failed or timed out
+# and the content cannot be found, upload the file again (2 extra attempts).
+# Callers pass function names: <resolve> <task_href> echoes the content href,
+# <upload> echoes the task href of a new upload. Echoes the content href.
+resolve_with_reupload() {
+  local task_href=$1 resolve=$2 upload=$3 attempt content
+  for attempt in 1 2 3; do
+    content=$("$resolve" "$task_href") || content=""
+    if [[ -n "$content" ]]; then
+      echo "$content"
+      return 0
+    fi
+    ((attempt < 3)) || break
+    echo "[WARN] Upload task $task_href produced no content, uploading again (attempt $((attempt + 1))/3)" >&2
+    task_href=$("$upload") || return 1
+  done
+  return 1
+}
+
 # wait for a task, distinguishing a RETRYABLE failure from a genuine one:
 # - lost repository-version race: concurrent legs of a SHARED deb repository
 #   collide on the version bookkeeping (duplicate (repository_id, number)

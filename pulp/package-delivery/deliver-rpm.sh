@@ -89,16 +89,24 @@ resolve_uploaded_content() {
     esac
   done
   content=$(
-    curl -fsSL -H "Authorization: Bearer $PULP_TOKEN" -G \
+    curl -fsSL --retry 3 --retry-all-errors -H "Authorization: Bearer $PULP_TOKEN" -G \
       --data-urlencode "sha256=$sha256" \
       --data-urlencode "limit=1" \
       "$PULP_URL/$PULP_DOMAIN/api/v3/content/rpm/packages/" | jq -r '.results[0].pulp_href // empty'
-  )
+  ) || content=""
   if [[ -z "$content" ]]; then
-    echo "::error::Cannot resolve the uploaded content for task $task_href (sha256 $sha256)" >&2
+    echo "[WARN] Cannot resolve the uploaded content for task $task_href (sha256 $sha256)" >&2
     return 1
   fi
   echo "$content"
+}
+
+# upload an rpm as unassociated content, echoes the task href
+upload_rpm() {
+  pulp_upload \
+    -F "file=@\"$1\"" \
+    -F "pulp_labels=$PULP_LABELS" \
+    "$PULP_URL/$PULP_DOMAIN/api/v3/content/rpm/packages/"
 }
 
 FILES=(*.rpm)
@@ -152,6 +160,7 @@ for ARCH in noarch x86_64; do
   # upload as unassociated (repository-less) content so creates parallelize
   # across pulp workers, then add the whole batch in one modify task
   TASK_HREFS=()
+  UPLOADED_FILES=()
   SHA256S=()
   # bounded pool of background subshells upload in parallel, each writing its
   # task href to a marker file; a missing/empty marker means that worker failed
@@ -165,10 +174,7 @@ for ARCH in noarch x86_64; do
       refresh_pulp_token
       assert_not_in_stable "$FILE" "$ARCH"
       echo "[INFO] Uploading $(basename "$FILE") (module $MODULE_NAME)"
-      pulp_upload \
-        -F "file=@\"$FILE\"" \
-        -F "pulp_labels=$PULP_LABELS" \
-        "$PULP_URL/$PULP_DOMAIN/api/v3/content/rpm/packages/" > "$UPLOAD_DIR/$i.task"
+      upload_rpm "$FILE" > "$UPLOAD_DIR/$i.task"
     ) &
     while (($(jobs -rp | wc -l) >= MAX_PARALLEL_UPLOADS)); do
       wait -n || true
@@ -183,6 +189,7 @@ for ARCH in noarch x86_64; do
       exit 1
     fi
     TASK_HREFS+=("$(cat "$UPLOAD_DIR/$i.task")")
+    UPLOADED_FILES+=("$FILE")
     sha256=$(sha256sum "$FILE" | cut -d' ' -f1)
     SHA256S+=("$sha256")
 
@@ -208,7 +215,9 @@ for ARCH in noarch x86_64; do
   for i in "${!TASK_HREFS[@]}"; do
     refresh_pulp_token
     (
-      resolve_uploaded_content "${TASK_HREFS[$i]}" "${SHA256S[$i]}" > "$RESOLVE_DIR/$i.content"
+      resolve() { resolve_uploaded_content "$1" "${SHA256S[$i]}"; }
+      upload() { upload_rpm "${UPLOADED_FILES[$i]}"; }
+      resolve_with_reupload "${TASK_HREFS[$i]}" resolve upload > "$RESOLVE_DIR/$i.content"
     ) &
     while (($(jobs -rp | wc -l) >= MAX_PARALLEL_UPLOADS)); do
       wait -n || true

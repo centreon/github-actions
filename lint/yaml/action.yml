@@ -1,0 +1,32 @@
+name: "Lint YAML files"
+description: "Lint YAML files with yamllint and the rules of the organisation"
+inputs:
+  paths:
+    description: "Files, directories or globs to lint, separated by spaces or new lines. Default: .github/workflows and .github/actions"
+    required: false
+    default: ""
+  version:
+    description: "Version of yamllint"
+    required: false
+    default: "1.38.0"
+  config_file:
+    description: "yamllint configuration to use instead of the rules of the organisation"
+    required: false
+    default: ""
+  working_directory:
+    description: "Directory the paths are relative to"
+    required: false
+    default: "."
+
+runs:
+  using: "composite"
+  steps:
+    - name: Lint YAML files
+      shell: bash
+      working-directory: ${{ inputs.working_directory }}
+      env:
+        YAMLLINT_VERSION: ${{ inputs.version }}
+        PATHS: ${{ inputs.paths }}
+        CONFIG_FILE: ${{ inputs.config_file }}
+      # the variable, not the context: only the variable is right in a container job
+      run: '"${GITHUB_ACTION_PATH}/lint.sh"'

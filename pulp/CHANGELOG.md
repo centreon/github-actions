@@ -1,0 +1,27 @@
+# Changelog
+
+## [1.1.0](https://github.com/centreon/github-actions/compare/pulp/v1.0.1...pulp/v1.1.0) (2026-12-07)
+
+
+### Features
+
+* **pulp:** add the installers delivery action ([#19](https://github.com/centreon/github-actions/issues/19)) ([8884ab7](https://github.com/centreon/github-actions/commit/8884ab7ee6a119608bedff4b850bff96115c5f14))
+
+## [1.0.1](https://github.com/centreon/github-actions/compare/pulp/v1.0.0...pulp/v1.0.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **pulp:** retry transient Pulp API errors ([#20](https://github.com/centreon/github-actions/issues/20)) ([0e2526e](https://github.com/centreon/github-actions/commit/0e2526e5e29fb762afe39eced611f79e18b1dce5))
+
+## 1.0.0 (2026-11-25)
+
+
+### Features
+
+* **pulp:** add shared Pulp delivery actions ([#1](https://github.com/centreon/github-actions/issues/1)) ([3ff2850](https://github.com/centreon/github-actions/commit/3ff2850843d0d3d8a8334152a128241027ff69ec))
+
+
+### Bug Fixes
+
+* **deps:** Bump the github-actions group across 2 directories with 3 updates ([#5](https://github.com/centreon/github-actions/issues/5)) ([9a249bc](https://github.com/centreon/github-actions/commit/9a249bc92f16e8ab928bd86c441a7d18464c18d2))
