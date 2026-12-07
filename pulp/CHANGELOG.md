@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/centreon/github-actions/compare/pulp/v1.0.1...pulp/v1.1.0) (2026-12-07)
+
+
+### Features
+
+* **pulp:** add the installers delivery action ([#19](https://github.com/centreon/github-actions/issues/19)) ([8884ab7](https://github.com/centreon/github-actions/commit/8884ab7ee6a119608bedff4b850bff96115c5f14))
+
 ## [1.0.1](https://github.com/centreon/github-actions/compare/pulp/v1.0.0...pulp/v1.0.1) (2026-12-04)
 
 
