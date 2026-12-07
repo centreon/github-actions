@@ -12,14 +12,13 @@ inputs:
     required: false
     default: ""
   cache_key:
-    description: "The cached package key; leave empty when the packages are already in the working directory"
-    required: false
-    default: ""
-  stability:
-    description: "The package stability (testing, unstable; stable only with allow_stable)"
+    description: "The cached package key"
     required: true
-  allow_stable:
-    description: "Accept a delivery straight to stable, which still refuses a version already published there"
+  stability:
+    description: "The package stability (testing, unstable)"
+    required: true
+  republish_to_stable:
+    description: "Republication of an already released version: the testing delivery goes straight to the stable repository, which refuses a version already published there"
     required: false
     default: "false"
   release_type:
@@ -67,11 +66,12 @@ runs:
   using: "composite"
   steps:
     - name: Validate inputs
+      id: validate
       shell: bash
       env:
         STABILITY: ${{ inputs.stability }}
         DELIVERY_TYPE: ${{ inputs.delivery_type }}
-        ALLOW_STABLE: ${{ inputs.allow_stable }}
+        REPUBLISH_TO_STABLE: ${{ inputs.republish_to_stable }}
       run: ${{ github.action_path }}/validate-inputs.sh
 
     - name: Compute pulp repository properties
@@ -81,7 +81,7 @@ runs:
         MODULE_NAME: ${{ inputs.module_name }}
         DISTRIB: ${{ inputs.distrib }}
         VERSION: ${{ inputs.version }}
-        STABILITY: ${{ inputs.stability }}
+        STABILITY: ${{ steps.validate.outputs.stability }}
         RELEASE_TYPE: ${{ inputs.release_type }}
         IS_CLOUD: ${{ inputs.is_cloud }}
         DELIVERY_TYPE: ${{ inputs.delivery_type }}
@@ -91,7 +91,7 @@ runs:
 
     # the legacy stable repositories are only fed by a promotion
     - name: Refuse a stable delivery to a legacy repository
-      if: inputs.stability == 'stable' && steps.pulp-properties.outputs.stable_legacy_repository_name != ''
+      if: steps.validate.outputs.stability == 'stable' && steps.pulp-properties.outputs.stable_legacy_repository_name != ''
       shell: bash
       env:
         STABLE_LEGACY_REPOSITORY_NAME: ${{ steps.pulp-properties.outputs.stable_legacy_repository_name }}
@@ -100,7 +100,7 @@ runs:
         exit 1
 
     - name: Restore packages from cache
-      if: inputs.cache_key != '' && steps.pulp-properties.outputs.skip_delivery == 'false'
+      if: steps.pulp-properties.outputs.skip_delivery == 'false'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ./*.${{ steps.pulp-properties.outputs.package_extension }}
@@ -135,7 +135,7 @@ runs:
       env:
         MODULE_NAME: ${{ inputs.module_name }}
         DISTRIB: ${{ inputs.distrib }}
-        STABILITY: ${{ inputs.stability }}
+        STABILITY: ${{ steps.validate.outputs.stability }}
         REPOSITORY_PREFIX: ${{ steps.pulp-properties.outputs.repository_prefix }}
         STABLE_REPOSITORY_PREFIX: ${{ steps.pulp-properties.outputs.stable_repository_prefix }}
         BASE_PATH_PREFIX: ${{ steps.pulp-properties.outputs.base_path_prefix }}
@@ -154,7 +154,7 @@ runs:
       env:
         MODULE_NAME: ${{ inputs.module_name }}
         DISTRIB: ${{ inputs.distrib }}
-        STABILITY: ${{ inputs.stability }}
+        STABILITY: ${{ steps.validate.outputs.stability }}
         REPOSITORY_NAME: ${{ steps.pulp-properties.outputs.repository_name }}
         BASE_PATH: ${{ steps.pulp-properties.outputs.base_path }}
         LEGACY_BASE_PATH: ${{ steps.pulp-properties.outputs.legacy_base_path }}
@@ -178,7 +178,7 @@ runs:
         CHECK_MODE: delivery
         MODULE_NAME: ${{ inputs.module_name }}
         DISTRIB: ${{ inputs.distrib }}
-        STABILITY: ${{ inputs.stability }}
+        STABILITY: ${{ steps.validate.outputs.stability }}
         PULP_URL: ${{ inputs.pulp_url }}
         PULP_DOMAIN: ${{ steps.pulp-properties.outputs.domain }}
         PULP_TOKEN: ${{ env.PULP_TOKEN }}
@@ -193,7 +193,7 @@ runs:
         CHECK_MODE: delivery
         MODULE_NAME: ${{ inputs.module_name }}
         DISTRIB: ${{ inputs.distrib }}
-        STABILITY: ${{ inputs.stability }}
+        STABILITY: ${{ steps.validate.outputs.stability }}
         PULP_URL: ${{ inputs.pulp_url }}
         PULP_DOMAIN: ${{ steps.pulp-properties.outputs.domain }}
         PULP_TOKEN: ${{ env.PULP_TOKEN }}
@@ -203,7 +203,7 @@ runs:
     # Testing deliveries keep their manifest as an artifact for later jobs of the run.
     - name: Prepare delivery manifest artifact
       id: manifest-artifact
-      if: inputs.stability == 'testing' && inputs.delivery_type != 'feature' && (steps.deliver-rpm.outputs.manifest != '' || steps.deliver-deb.outputs.manifest != '')
+      if: steps.validate.outputs.stability == 'testing' && inputs.delivery_type != 'feature' && (steps.deliver-rpm.outputs.manifest != '' || steps.deliver-deb.outputs.manifest != '')
       shell: bash
       env:
         CACHE_KEY: ${{ inputs.cache_key }}
