@@ -1,4 +1,5 @@
 *                       @centreon/delivery
+/xray/                  @centreon/owners-qa
 
 # Pipelines Codeowners rules
 .github/**                    @centreon/owners-pipelines
