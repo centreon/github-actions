@@ -14,6 +14,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createXrayGraphqlClient, loadGraphqlOperation: loadGraphqlFile } = require("../lib/xray-client");
+const { normalizeGherkin } = require("../lib/gherkin");
 
 const SCENARIO_REGEX = /^\s*(?:Scenario|Scenario Outline):\s*(.+?)\s*$/;
 const FEATURE_REGEX = /^\s*Feature:/;
@@ -32,23 +33,6 @@ const {
 
 const dryRun = DRY_RUN === "true";
 const keyTagRegex = () => new RegExp(`@(${PROJECT_KEY}-\\d+)\\b`, "g");
-
-// Xray stores only the scenario steps (and Examples): drop a leading Scenario line and
-// comment lines (commented-out code must not reach Xray), dedent, strip trailing spaces
-// and surrounding blank lines, LF line endings.
-function normalizeGherkin(text) {
-  const lines = (text || "")
-    .split(/\r?\n/)
-    .map((line) => line.replace(/\s+$/, ""))
-    .filter((line) => !line.trimStart().startsWith("#"));
-  while (lines.length > 0 && lines[0] === "") lines.shift();
-  if (lines.length > 0 && SCENARIO_REGEX.test(lines[0])) lines.shift();
-  while (lines.length > 0 && lines[0] === "") lines.shift();
-  while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
-  const indents = lines.filter((line) => line !== "").map((line) => line.match(/^\s*/)[0].length);
-  const commonIndent = indents.length > 0 ? Math.min(...indents) : 0;
-  return lines.map((line) => line.slice(commonIndent)).join("\n");
-}
 
 // Comparison form of a normalized definition: Xray re-indents Examples, aligns tables
 // and collapses spaces on its side, so layout alone must not trigger a rewrite.

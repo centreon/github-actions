@@ -10,6 +10,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createXrayGraphqlClient, loadGraphqlOperation } = require("../lib/xray-client");
+const { normalizeGherkin } = require("../lib/gherkin");
 
 const SCENARIO_REGEX = /^(\s*)(?:Scenario|Scenario Outline):\s*(.+?)\s*$/;
 const FEATURE_REGEX = /^\s*Feature:/;
@@ -107,7 +108,8 @@ async function provisionFeatureFile(featureFile) {
       console.log(`::warning file=${featureFile},line=${index + 1}::Scenario without Xray Test tag: ${name}`);
       untagged.push({ location: `${shortPath}:${index + 1}`, name });
     } else {
-      const key = await createTest(name, scenarioGherkin(lines, index));
+      // Same definition as sync-gherkin writes, so a new Test is not rewritten on its next sync.
+      const key = await createTest(name, normalizeGherkin(scenarioGherkin(lines, index)));
       lines.splice(index, 0, `${indent}@${key}`);
       // Persist now so a later failure never re-creates a Test already made.
       fs.writeFileSync(featureFile, lines.join("\n"));
