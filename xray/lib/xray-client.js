@@ -7,8 +7,13 @@ const path = require("node:path");
 const XRAY_GRAPHQL_URL = process.env.XRAY_GRAPHQL_URL || "https://xray.cloud.getxray.app/api/v2/graphql";
 const MAX_HTTP_RETRIES = 5;
 const RETRY_DELAY_MS = 2000;
+// A stalled connection becomes a network error (retried like one) instead of hanging the job.
+const HTTP_TIMEOUT_MS = Number(process.env.XRAY_HTTP_TIMEOUT_MS) || 60000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const fetchWithTimeout = (url, options = {}) =>
+  fetch(url, { ...options, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
 
 // Backoff before retrying a transient failure. `status` is null on a network error.
 // Return the delay in ms, or null to stop retrying.
@@ -46,7 +51,7 @@ async function fetchWithRetry(operation, label) {
 function createXrayGraphqlClient(xrayToken) {
   return async function callXrayGraphql(graphqlQuery, queryVariables, { retry = true } = {}) {
     const request = () =>
-      fetch(XRAY_GRAPHQL_URL, {
+      fetchWithTimeout(XRAY_GRAPHQL_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -74,6 +79,7 @@ function loadGraphqlOperation(directory, operationName) {
 module.exports = {
   XRAY_GRAPHQL_URL,
   fetchWithRetry,
+  fetchWithTimeout,
   createXrayGraphqlClient,
   loadGraphqlOperation,
 };

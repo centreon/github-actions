@@ -3,23 +3,8 @@
 
 load fixture
 
-setup() {
-  LOG="${BATS_TEST_TMPDIR}/requests"
-  : > "$LOG"
-}
-
 teardown() {
-  [[ -n "${SERVER_PID:-}" ]] && kill "$SERVER_PID" 2> /dev/null || true
-}
-
-# start the stand-in with the given JSON list of [status, body] answers
-serve() {
-  printf '%s' "$1" > "${BATS_TEST_TMPDIR}/answers.json"
-  node "${BATS_TEST_DIRNAME}/stub-server.js" "${BATS_TEST_TMPDIR}/answers.json" "$LOG" \
-    "${BATS_TEST_TMPDIR}/port" &
-  SERVER_PID=$!
-  for _ in $(seq 50); do [[ -s "${BATS_TEST_TMPDIR}/port" ]] && break; sleep 0.1; done
-  export XRAY_GRAPHQL_URL="http://127.0.0.1:$(cat "${BATS_TEST_TMPDIR}/port")/graphql"
+  stop_server
 }
 
 # call the client once; $1 = options object
@@ -60,4 +45,11 @@ query() {
   query '{}'
   [ "$status" -eq 0 ]
   grep -q 'POST /graphql {"query":"query { x }","variables":{}}' "$LOG"
+}
+
+@test "a stalled connection times out instead of hanging" {
+  serve '[["hang"]]'
+  XRAY_HTTP_TIMEOUT_MS=300 query '{"retry": false}'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"aborted due to timeout"* || "$output" == *"TimeoutError"* || "$output" == *"timeout"* ]]
 }

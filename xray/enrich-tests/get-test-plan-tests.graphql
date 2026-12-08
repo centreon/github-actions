@@ -8,7 +8,7 @@ query GetTestPlanTests($id: String!, $start: Int!) {
         testType {
           name
         }
-        jira(fields: ["key", "components", "status"])
+        jira(fields: ["key", "components", "labels", "status"])
       }
     }
   }

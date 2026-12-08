@@ -8,7 +8,12 @@
 //
 // Uses Node's global fetch (Node 20+) so it stays dependency-free, like merge-junit.js.
 
-const { createXrayGraphqlClient, fetchWithRetry, loadGraphqlOperation: loadGraphqlFile } = require("../lib/xray-client");
+const {
+  createXrayGraphqlClient,
+  fetchWithRetry,
+  fetchWithTimeout,
+  loadGraphqlOperation: loadGraphqlFile,
+} = require("../lib/xray-client");
 
 const JIRA_REST_BASE_URL = `${(process.env.JIRA_URL || "https://centreon.atlassian.net").replace(/\/+$/, "")}/rest/api/2`;
 // Known Test resolution chain (Open Request -> Ready for implementation -> Start ->
@@ -67,7 +72,7 @@ const jiraAuthorizationHeader = `Basic ${Buffer.from(`${JIRA_USER_EMAIL}:${JIRA_
 async function callJiraRest(httpMethod, endpointPath, requestPayload) {
   const response = await fetchWithRetry(
     () =>
-      fetch(`${JIRA_REST_BASE_URL}${endpointPath}`, {
+      fetchWithTimeout(`${JIRA_REST_BASE_URL}${endpointPath}`, {
         method: httpMethod,
         headers: {
           Authorization: jiraAuthorizationHeader,
@@ -165,6 +170,7 @@ async function collectTestsFromContainer() {
           issueKey: testResult.jira?.key,
           testTypeName: testResult.testType?.name,
           componentNames: (testResult.jira?.components || []).map((component) => component.name),
+          labels: testResult.jira?.labels || [],
           statusCategoryKey: testResult.jira?.status?.statusCategory?.key,
         })),
       total: testsPage.total || 0,
@@ -172,20 +178,20 @@ async function collectTestsFromContainer() {
   });
 }
 
-// Tests matching a JQL query, read through the Jira REST search endpoint.
+// Tests matching a JQL query, read through the Jira REST search endpoint. It pages
+// with nextPageToken and reports no total.
 async function collectTestsFromJql() {
-  return fetchAllPages(async (pageStart) => {
-    const encodedJql = encodeURIComponent(SOURCE_VALUE);
-    const { ok, status, body } = await callJiraRest(
-      "GET",
-      `/search?jql=${encodedJql}&fields=id,key&maxResults=${PAGE_SIZE}&startAt=${pageStart}`,
-    );
+  const allItems = [];
+  let nextPageToken = "";
+  do {
+    const query = new URLSearchParams({ jql: SOURCE_VALUE, fields: "key", maxResults: String(PAGE_SIZE) });
+    if (nextPageToken) query.set("nextPageToken", nextPageToken);
+    const { ok, status, body } = await callJiraRest("GET", `/search/jql?${query}`);
     if (!ok) throw new Error(`JQL search failed (HTTP ${status}): ${JSON.stringify(body)}`);
-    return {
-      items: (body.issues || []).map((issue) => ({ issueId: issue.id, issueKey: issue.key })),
-      total: body.total || 0,
-    };
-  });
+    allItems.push(...(body.issues || []).map((issue) => ({ issueId: issue.id, issueKey: issue.key })));
+    nextPageToken = body.isLast === false ? body.nextPageToken || "" : "";
+  } while (nextPageToken);
+  return allItems;
 }
 
 // Collect the target tests as [{ issueId, issueKey }], by source type.
@@ -194,6 +200,12 @@ async function collectTests() {
   if (SOURCE_TYPE === "jql") return collectTestsFromJql();
   throw new Error(`invalid SOURCE_TYPE '${SOURCE_TYPE}' (expected test_execution|test_plan|jql)`);
 }
+
+const splitLabels = (commaSeparatedLabels) =>
+  commaSeparatedLabels
+    .split(",")
+    .map((label) => label.trim())
+    .filter((label) => label.length > 0);
 
 // Build the Jira REST payload (shape { fields, update }) for PUT /issue/{key}.
 // Components are REPLACED (single owning module per test), while labels are ADDED
@@ -206,11 +218,7 @@ function buildFieldsUpdatePayload(componentName, commaSeparatedLabels) {
     fieldsUpdatePayload.fields.components = [{ name: componentName }];
   }
 
-  const labelAddOperations = commaSeparatedLabels
-    .split(",")
-    .map((label) => label.trim())
-    .filter((label) => label.length > 0)
-    .map((label) => ({ add: label }));
+  const labelAddOperations = splitLabels(commaSeparatedLabels).map((label) => ({ add: label }));
   if (labelAddOperations.length > 0) {
     fieldsUpdatePayload.update.labels = labelAddOperations;
   }
@@ -220,7 +228,7 @@ function buildFieldsUpdatePayload(componentName, commaSeparatedLabels) {
 
 // Set the Xray Test Type, then VERIFY it actually applied and retry once. Xray can
 // silently drop the change on a just-imported test (the type stays "Generic"), so a
-// blind updateTestType is not enough. Logs the resulting type; never throws.
+// blind updateTestType is not enough. Returns whether the type applied; never throws.
 async function setTestTypeWithRetry(issueId, issueKey, desiredType) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
@@ -229,14 +237,15 @@ async function setTestTypeWithRetry(issueId, issueKey, desiredType) {
       const currentType = check.data?.getTest?.testType?.name;
       if (currentType === desiredType) {
         console.log(`  test type -> ${currentType}`);
-        return;
+        return true;
       }
       console.log(`  test type still '${currentType}' (attempt ${attempt}/2)`);
     } catch (error) {
       console.log(`  test type attempt ${attempt}/2 failed: ${error.message}`);
     }
   }
-  console.log(`WARNING: test type for ${issueKey} did not stick to ${desiredType}`);
+  console.log(`::warning::Test type of ${issueKey} did not stick to ${desiredType}`);
+  return false;
 }
 
 // Walk the Test Execution's runs: force any unfinished run (TO DO/EXECUTING) to
@@ -295,25 +304,25 @@ async function resolveTestExecution(testExecutionKey, hasFailures) {
 // True when the test already carries every requested enrichment, so the (idempotent
 // but slow) writes can be skipped on repeat runs. Uses the state read with the test
 // list — only available on the GraphQL path; JQL-sourced tests lack it and are always
-// re-enriched. Labels are not checked individually (they are added together with the
-// component on the first enrich).
+// re-enriched.
 function isAlreadyEnriched(test) {
+  if (!test.labels) return false;
   const typeOk = !TEST_TYPE || test.testTypeName === TEST_TYPE;
   const componentOk = !COMPONENT || (test.componentNames || []).includes(COMPONENT);
+  const labelsOk = splitLabels(LABELS).every((label) => test.labels.includes(label));
   const resolvedOk = RESOLVE !== "true" || test.statusCategoryKey === "done";
-  return typeOk && componentOk && resolvedOk;
+  return typeOk && componentOk && labelsOk && resolvedOk;
 }
 
 async function main() {
   const tests = await collectTests();
   console.log(`Found ${tests.length} test(s) to enrich from ${SOURCE_TYPE} '${SOURCE_VALUE}'.`);
-  if (tests.length === 0) {
-    console.log("Nothing to enrich.");
-    return;
-  }
+  if (tests.length === 0) console.log("Nothing to enrich.");
 
   let failureCount = 0;
   let skippedCount = 0;
+  // Enriched, but the test type or the resolution did not apply: reported, not failed.
+  let incompleteCount = 0;
   for (const test of tests) {
     const { issueId, issueKey } = test;
     // Skip tests already fully enriched (fast path for repeat runs).
@@ -324,10 +333,11 @@ async function main() {
     console.log(`::group::Enrich ${issueKey} (${issueId})`);
     // Isolate each test: a failure here is logged and counted, never aborts the batch.
     let testFailed = false;
+    let testIncomplete = false;
     try {
       // 1. Xray Test Type (set + verify + retry once)
-      if (TEST_TYPE) {
-        await setTestTypeWithRetry(issueId, issueKey, TEST_TYPE);
+      if (TEST_TYPE && !(await setTestTypeWithRetry(issueId, issueKey, TEST_TYPE))) {
+        testIncomplete = true;
       }
 
       // 2. Component and labels (Jira)
@@ -346,6 +356,10 @@ async function main() {
       if (RESOLVE === "true") {
         const finalStatus = await driveToResolved(issueKey, TEST_RESOLVE_TRANSITION_IDS);
         console.log(`  final status: ${finalStatus?.id} - ${finalStatus?.name}`);
+        if (finalStatus?.statusCategory?.key !== "done") {
+          console.log(`::warning::${issueKey} stopped at status '${finalStatus?.name}' instead of a done status`);
+          testIncomplete = true;
+        }
       }
     } catch (error) {
       console.log(`WARNING: enrichment error for ${issueKey}: ${error.message} — will be retried on a re-run`);
@@ -353,6 +367,7 @@ async function main() {
     }
 
     if (testFailed) failureCount++;
+    else if (testIncomplete) incompleteCount++;
     console.log("::endgroup::");
   }
 
@@ -365,12 +380,19 @@ async function main() {
     console.log(`  execution outcome: ${hasFailures ? "FAILURES -> Execution failed" : "all passed -> Closed"}`);
     const testExecutionStatus = await resolveTestExecution(SOURCE_VALUE, hasFailures);
     console.log(`  final status: ${testExecutionStatus?.id} - ${testExecutionStatus?.name}`);
+    const targetStatusName = hasFailures ? TE_FAIL_TARGET_STATUS : TE_PASS_TARGET_STATUS;
+    if (testExecutionStatus?.name !== targetStatusName) {
+      console.log(
+        `::warning::Test Execution ${SOURCE_VALUE} stopped at status '${testExecutionStatus?.name}' instead of '${targetStatusName}'`,
+      );
+    }
     console.log("::endgroup::");
   }
 
-  const enrichedCount = tests.length - skippedCount - failureCount;
+  const enrichedCount = tests.length - skippedCount - failureCount - incompleteCount;
   console.log(
-    `Enrichment done: ${enrichedCount} enriched, ${skippedCount} already up-to-date, ${failureCount} left un-enriched.`,
+    `Enrichment done: ${enrichedCount} enriched, ${incompleteCount} partially enriched (see warnings), ` +
+      `${skippedCount} already up-to-date, ${failureCount} left un-enriched.`,
   );
   if (failureCount > 0) {
     console.error(`${failureCount} test(s) left un-enriched — re-run the job to finish (it resumes idempotently).`);
