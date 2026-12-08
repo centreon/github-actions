@@ -1,0 +1,59 @@
+#!/usr/bin/env bats
+# Xray GraphQL call: the operation file is read from the action, never the workspace.
+
+load fixture
+
+setup() {
+  SCRIPT="${PACKAGE}/graphql/xray-graphql-call.sh"
+  export GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output"
+  VARIABLES='{"projectKey":"MON","summary":"placeholder plan","limit":1,"labels":["a"]}'
+  cd "$BATS_TEST_TMPDIR"
+}
+
+call() {
+  run env -i PATH="${BIN}:${PATH}" GITHUB_OUTPUT="$GITHUB_OUTPUT" XRAY_TOKEN=placeholder \
+    INPUT_VARIABLES="$VARIABLES" "$@" "$SCRIPT"
+}
+
+@test "the operation resolves to the .graphql file of the action" {
+  stub_curl '200 {"data":{"getTestPlans":{"total":0}}}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -eq 0 ]
+  grep -q "getTestPlans" "${BATS_TEST_TMPDIR}/curl.calls"
+  grep -q '"total":0' "$GITHUB_OUTPUT"
+}
+
+@test "an operation outside the action is refused" {
+  stub_curl '200 {}'
+  call GRAPHQL_OPERATION=../../etc/passwd
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Invalid GRAPHQL_OPERATION"* ]]
+  [ "$(curl_calls)" -eq 0 ]
+}
+
+@test "an unknown operation is refused" {
+  stub_curl '200 {}'
+  call GRAPHQL_OPERATION=delete-everything
+  [ "$status" -ne 0 ]
+}
+
+@test "a missing operation is reported" {
+  stub_curl '200 {}'
+  call
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Missing GRAPHQL_OPERATION"* ]]
+}
+
+@test "a 5xx is retried, then the answer is used" {
+  stub_curl '502 bad gateway' '200 {"data":{"getTestPlans":{"total":1}}}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -eq 0 ]
+  [ "$(curl_calls)" -eq 2 ]
+}
+
+@test "GraphQL errors in a 200 fail the step" {
+  stub_curl '200 {"errors":[{"message":"boom"}]}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"boom"* ]]
+}

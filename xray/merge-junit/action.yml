@@ -1,0 +1,37 @@
+name: "Xray merge JUnit"
+description: "Merge the JUnit reports of a directory into one file for a single Xray Test Execution, with stable testcase names and classnames"
+
+inputs:
+  report_path:
+    description: "Directory searched recursively for the JUnit reports"
+    required: true
+  pattern:
+    description: "File name pattern of the reports"
+    required: false
+    default: "*-junit.xml"
+  output_file:
+    description: "Path of the merged report"
+    required: false
+    default: "merged-junit.xml"
+  classname_prefix:
+    description: "Replace each testcase classname with <prefix>/<.bru file path>, so Xray keeps the same Tests across Bruno versions (empty = classname kept)"
+    required: false
+    default: ""
+
+outputs:
+  file:
+    description: "Path of the merged report"
+    value: ${{ steps.merge.outputs.file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Merge JUnit reports
+      id: merge
+      shell: bash
+      env:
+        REPORT_PATH: ${{ inputs.report_path }}
+        PATTERN: ${{ inputs.pattern }}
+        OUTPUT_FILE: ${{ inputs.output_file }}
+        JUNIT_CLASSNAME_FROM_FILE: ${{ inputs.classname_prefix }}
+      run: ${{ github.action_path }}/merge.sh

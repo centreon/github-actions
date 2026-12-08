@@ -12,6 +12,7 @@ code. Each package documents its actions in its own `README.md`.
 | [`download-site`](download-site/README.md) | `download-site/sources-delivery`, `download-site/publication`               |
 | [`packaging`](packaging/README.md)         | `packaging/parse-distrib`, `packaging/nfpm`, `packaging/check-descriptions` |
 | [`lint`](lint/README.md)                   | `lint/workflows`, `lint/yaml`                                               |
+| [`xray`](xray/README.md)                   | `xray/auth`, `xray/graphql`, `xray/enrich-tests`, `xray/merge-junit`, …     |
 
 ## Usage
 

@@ -1,0 +1,96 @@
+name: "Xray Test Execution fields"
+description: "Write the Jira fields of the Test Execution created by an Xray multipart import"
+
+inputs:
+  type_test_execution:
+    description: "Normalized type of test execution (e.g. API, E2E)"
+    required: true
+  component_name:
+    description: "Normalized component name, shown in the summary"
+    required: true
+  module_name:
+    description: "Jira component set on the Test Execution, unless jira_components is given"
+    required: false
+    default: ""
+  type_environment:
+    description: "Normalized type of environment"
+    required: false
+    default: ""
+  operating_system:
+    description: "Normalized operating system"
+    required: false
+    default: ""
+  database_name:
+    description: "Normalized database"
+    required: false
+    default: ""
+  browser:
+    description: "Normalized browser"
+    required: false
+    default: ""
+  major_version:
+    description: "Major version of the product"
+    required: false
+    default: ""
+  minor_version:
+    description: "Minor version of the product"
+    required: false
+    default: ""
+  test_plan_key:
+    description: "Key of the Test Plan the Test Execution is linked to"
+    required: false
+    default: ""
+  project_key:
+    description: "Jira project key of the Test Execution"
+    required: false
+    default: "MON"
+  jira_components:
+    description: "Comma-separated Jira components (replaces module_name)"
+    required: false
+    default: ""
+  environments:
+    description: "Comma-separated Xray Test Environments (replaces the computed list)"
+    required: false
+    default: ""
+  run_type:
+    description: "NIGHTLY, HOTFIX, RELEASE or COMMON (empty = deduced from the event and the branch)"
+    required: false
+    default: ""
+  assignee_id:
+    description: "Jira account id assigned to the Test Execution (empty = unassigned)"
+    required: false
+    default: ""
+  output_file:
+    description: "Path of the JSON file to write"
+    required: false
+    default: "issueJiraFields.json"
+
+outputs:
+  file:
+    description: "Path of the JSON file"
+    value: ${{ inputs.output_file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Build the Test Execution fields
+      shell: bash
+      env:
+        NORMALIZED_TYPE_TEST_EXECUTION: ${{ inputs.type_test_execution }}
+        NORMALIZED_TYPE_ENVIRONMENT: ${{ inputs.type_environment }}
+        NORMALIZED_COMPONENT_NAME: ${{ inputs.component_name }}
+        NORMALIZED_OPERATING_SYSTEM: ${{ inputs.operating_system }}
+        NORMALIZED_DATABASE_NAME: ${{ inputs.database_name }}
+        NORMALIZED_BROWSER: ${{ inputs.browser }}
+        MAJOR_VERSION: ${{ inputs.major_version }}
+        MINOR_VERSION: ${{ inputs.minor_version }}
+        MODULE_NAME: ${{ inputs.module_name }}
+        TEST_PLAN_KEY: ${{ inputs.test_plan_key }}
+        WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        XRAY_PROJECT_KEY: ${{ inputs.project_key }}
+        JIRA_COMPONENTS: ${{ inputs.jira_components }}
+        XRAY_ENVIRONMENTS: ${{ inputs.environments }}
+        RUN_TYPE: ${{ inputs.run_type }}
+        TEST_EXECUTION_ASSIGNEE_ID: ${{ inputs.assignee_id }}
+        OUTPUT_FILE: ${{ inputs.output_file }}
+      run: node "${{ github.action_path }}/build-test-execution-fields.js" "$OUTPUT_FILE"

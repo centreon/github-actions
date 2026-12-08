@@ -1,0 +1,33 @@
+#!/usr/bin/env bats
+# Dry runs of provision-tests and sync-gherkin: no network, no file change.
+
+load fixture
+
+setup() {
+  FEATURES="${BATS_TEST_TMPDIR}/features"
+  cp -R "${BATS_TEST_DIRNAME}/fixtures/features" "$FEATURES"
+  export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary"
+}
+
+@test "provision dry run lists the untagged scenarios without editing them" {
+  run env -i PATH="$PATH" GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" FEATURES_DIR="$FEATURES" DRY_RUN=true \
+    XRAY_GRAPHQL_URL=http://127.0.0.1:9/unreachable node "${PACKAGE}/provision-tests/provision-tests.js"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Untagged scenario"* ]]
+  [[ "$output" != *"Ignored scenario"* ]]
+  diff -r "${BATS_TEST_DIRNAME}/fixtures/features" "$FEATURES"
+  grep -q "Untagged scenario" "$GITHUB_STEP_SUMMARY"
+}
+
+@test "provision without a token fails unless dry run" {
+  run env -i PATH="$PATH" FEATURES_DIR="$FEATURES" node "${PACKAGE}/provision-tests/provision-tests.js"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing XRAY_TOKEN"* ]]
+}
+
+@test "sync dry run without a token only parses the features" {
+  run env -i PATH="$PATH" GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" FEATURES_DIR="$FEATURES" DRY_RUN=true \
+    XRAY_GRAPHQL_URL=http://127.0.0.1:9/unreachable node "${PACKAGE}/sync-gherkin/sync-gherkin.js"
+  [ "$status" -eq 0 ]
+  diff -r "${BATS_TEST_DIRNAME}/fixtures/features" "$FEATURES"
+}
