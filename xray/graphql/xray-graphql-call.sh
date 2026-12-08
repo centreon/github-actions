@@ -19,7 +19,10 @@ PROJECT_KEY=$(jq -r '.projectKey // empty' <<<"$INPUT_VARIABLES")
 SUMMARY=$(jq -r '.summary // empty' <<<"$INPUT_VARIABLES")
 DESCRIPTION=$(jq -r '.description // empty' <<<"$INPUT_VARIABLES")
 LIMIT=$(jq -r '.limit // 20' <<<"$INPUT_VARIABLES")
-LABELS=$(jq -r '.labels // empty' <<<"$INPUT_VARIABLES")
+LABELS=$(jq -c '.labels // []' <<<"$INPUT_VARIABLES")
+PRIORITY=$(jq -r '.priority // empty' <<<"$INPUT_VARIABLES")
+# The lookup reads this many plans, then keeps the exact summary matches only.
+LOOKUP_LIMIT=100
 
 # Determine operation from file name
 OPERATION=$(basename "$GRAPHQL_FILE" .graphql)
@@ -30,9 +33,12 @@ OPERATION=$(basename "$GRAPHQL_FILE" .graphql)
 # Test Plan get-or-create operations go through GraphQL.
 case "$OPERATION" in
   "get-test-plan")
+    # The summary is a JQL string: escape its backslashes and double quotes.
+    escaped_summary=${SUMMARY//\\/\\\\}
+    escaped_summary=${escaped_summary//\"/\\\"}
     VARIABLES_JSON=$(jq -n \
-      --arg jql "project = ${PROJECT_KEY} AND summary ~ '${SUMMARY}'" \
-      --argjson limit "$LIMIT" \
+      --arg jql "project = \"${PROJECT_KEY}\" AND summary ~ \"${escaped_summary}\"" \
+      --argjson limit "$LOOKUP_LIMIT" \
       '{ jql: $jql, limit: $limit }')
     ;;
   "create-test-plan")
@@ -42,7 +48,9 @@ case "$OPERATION" in
       --arg description "$DESCRIPTION" \
       --argjson limit "$LIMIT" \
       --argjson labels "$LABELS" \
-      '{ projectKey: $projectKey, summary: $summary, description: $description, limit: $limit, labels: $labels }')
+      --arg priority "$PRIORITY" \
+      '{ projectKey: $projectKey, summary: $summary, description: $description, limit: $limit, labels: $labels }
+        + (if $priority == "" then {} else { priority: $priority } end)')
     ;;
   *)
     echo "Unknown operation: $OPERATION"
@@ -133,6 +141,18 @@ if [[ -n "$graphql_errors" ]]; then
   echo "ERROR: GraphQL response contains errors"
   echo "$graphql_errors"
   exit 1
+fi
+
+# "summary ~" is a text search: keep the plans whose summary is exactly the one asked.
+if [[ "$OPERATION" == "get-test-plan" ]]; then
+  matched=$(jq -r '.data.getTestPlans.total // 0' <<<"$GET_RESPONSE")
+  if [[ "$matched" =~ ^[0-9]+$ ]] && ((matched > LOOKUP_LIMIT)); then
+    echo "::warning::The Test Plan lookup matched ${matched} plans; only the first ${LOOKUP_LIMIT} were compared"
+  fi
+  GET_RESPONSE=$(jq -c --arg summary "$SUMMARY" --argjson limit "$LIMIT" '
+    .data.getTestPlans.results = ((.data.getTestPlans.results // []) | map(select(.jira.summary == $summary)))
+    | .data.getTestPlans.total = (.data.getTestPlans.results | length)
+    | .data.getTestPlans.results |= .[:$limit]' <<<"$GET_RESPONSE")
 fi
 
 # Write output correctly

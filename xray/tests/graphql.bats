@@ -57,3 +57,29 @@ call() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"boom"* ]]
 }
+
+@test "the lookup keeps only the plans with the exact summary" {
+  stub_curl '200 {"data":{"getTestPlans":{"total":2,"results":[{"issueId":"1","jira":{"key":"MON-1","summary":"placeholder plan 2"}},{"issueId":"2","jira":{"key":"MON-2","summary":"placeholder plan"}}]}}}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -eq 0 ]
+  response=$(sed -n '/^response<<EOF$/{n;p;}' "$GITHUB_OUTPUT")
+  [ "$(jq -c '.data.getTestPlans' <<< "$response")" = '{"total":1,"results":[{"issueId":"2","jira":{"key":"MON-2","summary":"placeholder plan"}}]}' ]
+}
+
+@test "quotes in the summary are escaped in the JQL" {
+  stub_curl '200 {"data":{"getTestPlans":{"total":0,"results":[]}}}'
+  VARIABLES='{"projectKey":"MON","summary":"it'"'"'s a \"plan\" \\ here","limit":1}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -eq 0 ]
+  expected='"jql": "project = \"MON\" AND summary ~ \"it'"'"'s a \\\"plan\\\" \\\\ here\""'
+  [[ "$output" == *"$expected"* ]]
+}
+
+@test "create-test-plan sends the priority and accepts no labels" {
+  stub_curl '200 {"data":{"createTestPlan":{"testPlan":{"issueId":"3"}}}}'
+  VARIABLES='{"projectKey":"MON","summary":"placeholder plan","description":"d","priority":"High"}'
+  call GRAPHQL_OPERATION=create-test-plan
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"priority": "High"'* ]]
+  [[ "$output" == *'"labels": []'* ]]
+}
