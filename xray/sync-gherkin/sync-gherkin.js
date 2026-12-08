@@ -163,21 +163,49 @@ function groupByKey(scenarios) {
 const loadGraphqlOperation = (operationName) => loadGraphqlFile(__dirname, operationName);
 const callXrayGraphql = createXrayGraphqlClient(XRAY_TOKEN);
 
-// Current Xray definition of the given keys, by batches: Map key -> { issueId, gherkin, testType }.
-async function fetchXrayTests(keys) {
-  const query = loadGraphqlOperation("get-tests");
-  const tests = new Map();
-  for (let index = 0; index < keys.length; index += BATCH_SIZE) {
-    const batch = keys.slice(index, index + BATCH_SIZE);
+// Results of a paged `key in (...)` query over the given keys, by batches. Jira rejects
+// the whole JQL when one key does not exist (deleted, typo): such a batch is read again
+// key by key, and a key that still fails is left out, as if it matched nothing.
+async function queryByKeys(operationName, entity, keys) {
+  const query = loadGraphqlOperation(operationName);
+  const readBatch = async (batch) => {
+    const results = [];
     const jql = `key in (${batch.join(",")})`;
     for (let start = 0; ; start += BATCH_SIZE) {
       const json = await callXrayGraphql(query, { jql, limit: BATCH_SIZE, start });
-      const page = json.data?.getTests;
-      for (const test of page?.results || []) {
-        if (test?.jira?.key) tests.set(test.jira.key, test);
-      }
+      const page = json.data?.[entity];
+      results.push(...(page?.results || []));
       if (start + BATCH_SIZE >= (page?.total || 0)) break;
     }
+    return results;
+  };
+  const isRejectedJql = (error) => error.message.startsWith("Xray GraphQL error");
+
+  const results = [];
+  for (let index = 0; index < keys.length; index += BATCH_SIZE) {
+    const batch = keys.slice(index, index + BATCH_SIZE);
+    try {
+      results.push(...(await readBatch(batch)));
+    } catch (error) {
+      if (!isRejectedJql(error)) throw error;
+      for (const key of batch) {
+        try {
+          results.push(...(await readBatch([key])));
+        } catch (keyError) {
+          if (!isRejectedJql(keyError)) throw keyError;
+          console.log(`  ${key}: not found in Jira, skipped`);
+        }
+      }
+    }
+  }
+  return results;
+}
+
+// Current Xray definition of the given keys: Map key -> { issueId, gherkin, testType }.
+async function fetchXrayTests(keys) {
+  const tests = new Map();
+  for (const test of await queryByKeys("get-tests", "getTests", keys)) {
+    if (test?.jira?.key) tests.set(test.jira.key, test);
   }
   return tests;
 }
@@ -185,18 +213,9 @@ async function fetchXrayTests(keys) {
 // Jira issue type of tagged keys that are not Xray Tests: Map key -> type name. A key that
 // is neither a Test nor a coverable issue (deleted key, typo) is absent from the map.
 async function fetchNonTestIssueTypes(keys) {
-  const query = loadGraphqlOperation("get-coverable-issues");
   const types = new Map();
-  for (let index = 0; index < keys.length; index += BATCH_SIZE) {
-    const jql = `key in (${keys.slice(index, index + BATCH_SIZE).join(",")})`;
-    for (let start = 0; ; start += BATCH_SIZE) {
-      const json = await callXrayGraphql(query, { jql, limit: BATCH_SIZE, start });
-      const page = json.data?.getCoverableIssues;
-      for (const issue of page?.results || []) {
-        if (issue?.jira?.key) types.set(issue.jira.key, issue.jira.issuetype?.name || "unknown type");
-      }
-      if (start + BATCH_SIZE >= (page?.total || 0)) break;
-    }
+  for (const issue of await queryByKeys("get-coverable-issues", "getCoverableIssues", keys)) {
+    if (issue?.jira?.key) types.set(issue.jira.key, issue.jira.issuetype?.name || "unknown type");
   }
   return types;
 }
