@@ -32,11 +32,21 @@ output_of() {
   [ "$(output_of operating_system)" = "DEBIAN12" ]
   [ "$(output_of database_name)" = "MARIADB_10_11" ]
   [ "$(output_of browser)" = "CHROME" ]
-  [ -n "$(output_of type_test_execution)" ]
+  [ "$(output_of type_test_execution)" = "API" ]
 }
 
 @test "an unknown component is flagged" {
   normalize centreon-unknown
   [ "$status" -eq 0 ]
   [ "$(output_of component_name)" = "UNKNOWN_COMPONENT" ]
+}
+
+@test "the documented values and the defaults are all known" {
+  normalize centreon-web
+  [ "$status" -eq 0 ]
+  [ "$(grep -c UNKNOWN "$GITHUB_OUTPUT")" -eq 0 ]
+  : > "$GITHUB_OUTPUT"
+  normalize centreon-web alma9 mysql:8.0 Chrome OnPrem e2e
+  [ "$(grep -c UNKNOWN "$GITHUB_OUTPUT")" -eq 0 ]
+  [ "$(output_of type_test_execution)" = "E2E" ]
 }

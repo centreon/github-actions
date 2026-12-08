@@ -3,22 +3,22 @@ description: "Normalize the environment for Xray and Jira integration"
 
 inputs:
   component_name:
-    description: "The name of component to include in summary (ex: centreon-web, centreon-map)"
+    description: "Component, as packaged (e.g. centreon-web, centreon-map); an unknown one gives UNKNOWN_COMPONENT"
     required: false
   operating_system:
-    description: "The operating system to include in summary (ex: Debian 12, AlmaLinux 9)"
+    description: "Distribution codename (e.g. bookworm, alma9, jammy); empty = alma9"
     required: false
   database_name:
-    description: "The database name to include in summary (ex: MySQL, MariaDB)"
+    description: "Database image and tag (e.g. mariadb:10.11, mysql:8.4); empty = mysql:8.0"
     required: false
   browser:
-    description: "The browser to include in summary (ex: Chrome, Firefox)"
+    description: "Browser (chrome, firefox, edge); empty = chrome"
     required: false
   type_environment:
-    description: "The type of environment to include in summary (ex: onprem, cloud, docker)"
+    description: "Type of environment (onprem, cloud, docker); empty = onprem"
     required: false
   type_test_execution:
-    description: "The type of test execution to include in summary (ex: API, E2E)"
+    description: "Type of test execution (api, e2e, robotframework; any case); empty = e2e"
     required: false
 
 outputs:
