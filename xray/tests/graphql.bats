@@ -66,13 +66,20 @@ call() {
   [ "$(jq -c '.data.getTestPlans' <<< "$response")" = '{"total":1,"results":[{"issueId":"2","jira":{"key":"MON-2","summary":"placeholder plan"}}]}' ]
 }
 
-@test "quotes in the summary are escaped in the JQL" {
+@test "the lookup is a phrase search, valid whatever the summary holds" {
   stub_curl '200 {"data":{"getTestPlans":{"total":0,"results":[]}}}'
-  VARIABLES='{"projectKey":"MON","summary":"it'"'"'s a \"plan\" \\ here","limit":1}'
+  VARIABLES='{"projectKey":"MON","summary":"[E2E] Web - it'"'"'s \"x\" (a):b","limit":1}'
   call GRAPHQL_OPERATION=get-test-plan
   [ "$status" -eq 0 ]
-  expected='"jql": "project = \"MON\" AND summary ~ \"it'"'"'s a \\\"plan\\\" \\\\ here\""'
+  expected='"jql": "project = \"MON\" AND summary ~ \"\\\" E2E  Web   it'"'"'s  x   a  b\\\"\" ORDER BY created DESC"'
   [[ "$output" == *"$expected"* ]]
+}
+
+@test "a lookup matching more plans than it compares fails" {
+  stub_curl '200 {"data":{"getTestPlans":{"total":150,"results":[]}}}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"more than the 100 compared"* ]]
 }
 
 @test "create-test-plan sends the priority and accepts no labels" {

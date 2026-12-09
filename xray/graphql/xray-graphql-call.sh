@@ -33,11 +33,12 @@ OPERATION=$(basename "$GRAPHQL_FILE" .graphql)
 # Test Plan get-or-create operations go through GraphQL.
 case "$OPERATION" in
   "get-test-plan")
-    # The summary is a JQL string: escape its backslashes and double quotes.
-    escaped_summary=${SUMMARY//\\/\\\\}
-    escaped_summary=${escaped_summary//\"/\\\"}
+    # A phrase search, with the reserved characters of the text search turned into
+    # spaces: the text index splits words on them anyway, so the phrase still matches,
+    # and the JQL stays valid. The exact comparison below uses the real summary.
+    phrase=$(tr '+&|!(){}[]^~*?:\\/"-' ' ' <<<"$SUMMARY")
     VARIABLES_JSON=$(jq -n \
-      --arg jql "project = \"${PROJECT_KEY}\" AND summary ~ \"${escaped_summary}\"" \
+      --arg jql "project = \"${PROJECT_KEY}\" AND summary ~ \"\\\"${phrase}\\\"\" ORDER BY created DESC" \
       --argjson limit "$LOOKUP_LIMIT" \
       '{ jql: $jql, limit: $limit }')
     ;;
@@ -146,8 +147,11 @@ fi
 # "summary ~" is a text search: keep the plans whose summary is exactly the one asked.
 if [[ "$OPERATION" == "get-test-plan" ]]; then
   matched=$(jq -r '.data.getTestPlans.total // 0' <<<"$GET_RESPONSE")
-  if [[ "$matched" =~ ^[0-9]+$ ]] && ((matched > LOOKUP_LIMIT)); then
-    echo "::warning::The Test Plan lookup matched ${matched} plans; only the first ${LOOKUP_LIMIT} were compared"
+  # Comparing only part of the matches could miss the plan and make the caller create a
+  # duplicate: refuse an inconclusive lookup.
+  if [[ ! "$matched" =~ ^[0-9]+$ ]] || ((matched > LOOKUP_LIMIT)); then
+    echo "ERROR: the Test Plan lookup matched '${matched}' plans, more than the ${LOOKUP_LIMIT} compared"
+    exit 1
   fi
   GET_RESPONSE=$(jq -c --arg summary "$SUMMARY" --argjson limit "$LIMIT" '
     .data.getTestPlans.results = ((.data.getTestPlans.results // []) | map(select(.jira.summary == $summary)))
