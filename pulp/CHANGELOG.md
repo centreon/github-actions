@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/centreon/github-actions/compare/pulp/v1.1.0...pulp/v1.2.0) (2026-12-09)
+
+
+### Features
+
+* **pulp:** add the cypress-binary action ([#24](https://github.com/centreon/github-actions/issues/24)) ([8e942aa](https://github.com/centreon/github-actions/commit/8e942aa1f0a8e848e6d734aa4c92dc4d5bec395f))
+
 ## [1.1.0](https://github.com/centreon/github-actions/compare/pulp/v1.0.1...pulp/v1.1.0) (2026-12-07)
 
 
