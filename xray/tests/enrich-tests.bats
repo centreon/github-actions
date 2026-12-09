@@ -69,3 +69,41 @@ plan_page() {
   grep -q "POST /rest/api/2/issue/MON-5/transitions" "$LOG"
   [[ "$output" != *"::warning::"* ]]
 }
+
+# a Test Plan page with one unresolved test, nothing else to enrich
+unresolved_page='[200, {"data": {"getTestPlan": {"tests": {"total": 1, "results": [{"issueId": "11", "testType": {"name": "API"}, "jira": {"key": "MON-11", "components": [], "labels": [], "status": {"statusCategory": {"key": "indeterminate"}}}}]}}}}]'
+in_progress='{"id": "3", "name": "In Progress", "statusCategory": {"key": "indeterminate"}}'
+resolved='{"fields": {"status": {"id": "5", "name": "Resolved", "statusCategory": {"key": "done"}}}, "transitions": []}'
+
+@test "resolving never takes a transition back" {
+  serve "[${unresolved_page},
+          [200, {\"fields\": {\"status\": ${in_progress}}, \"transitions\": [
+            {\"id\": \"7\", \"name\": \"To Do\", \"to\": {\"id\": \"1\", \"statusCategory\": {\"key\": \"new\"}}},
+            {\"id\": \"8\", \"name\": \"Review\", \"to\": {\"id\": \"4\", \"statusCategory\": {\"key\": \"indeterminate\"}}}]}],
+          [204, \"\"],
+          [200, ${resolved}]]"
+  enrich SOURCE_TYPE=test_plan SOURCE_VALUE=10 RESOLVE=true
+  [ "$status" -eq 0 ]
+  grep -q 'POST /rest/api/2/issue/MON-11/transitions {"transition":{"id":"8"}}' "$LOG"
+  [ "$(grep -c "POST /rest/api/2/issue/MON-11/transitions" "$LOG")" -eq 1 ]
+}
+
+@test "a transition answered 5xx is not replayed, the status is read again" {
+  serve "[${unresolved_page},
+          [200, {\"fields\": {\"status\": ${in_progress}}, \"transitions\": [
+            {\"id\": \"31\", \"name\": \"Resolve\", \"to\": {\"id\": \"5\", \"statusCategory\": {\"key\": \"done\"}}}]}],
+          [502, \"bad gateway\"],
+          [200, ${resolved}]]"
+  enrich SOURCE_TYPE=test_plan SOURCE_VALUE=10 RESOLVE=true
+  [ "$status" -eq 0 ]
+  [ "$(grep -c "POST /rest/api/2/issue/MON-11/transitions" "$LOG")" -eq 1 ]
+  [[ "$output" != *"::warning::"* ]]
+}
+
+@test "a key whose project holds a digit is resolved to its id" {
+  serve '[[200, {"id": "42"}], [200, {"data": {"getTestExecution": {"tests": {"total": 0, "results": []}}}}]]'
+  enrich SOURCE_TYPE=test_execution SOURCE_VALUE=QA2-42
+  [ "$status" -eq 0 ]
+  grep -q "GET /rest/api/2/issue/QA2-42?fields=id" "$LOG"
+  grep -q '"id":"42"' "$LOG"
+}

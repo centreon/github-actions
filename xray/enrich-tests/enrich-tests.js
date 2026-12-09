@@ -27,6 +27,8 @@ const MAX_TRANSITION_HOPS = 8;
 // BLOCKED transition (available from every status) that would otherwise trap the walk.
 const TRAP_TRANSITION_NAME = /blocked|waiting|back to|reject|cancel/i;
 const PAGE_SIZE = 100;
+// A Jira issue key (project keys may hold digits and underscores), as opposed to an issue id.
+const ISSUE_KEY_REGEX = /^[A-Z][A-Z0-9_]*-[0-9]+$/;
 
 // Test Execution resolution paths (named transitions). A passing run is Closed; a run
 // with failures is routed to the dedicated "Execution failed" status so it stays
@@ -69,20 +71,29 @@ for (const [variableName, variableValue] of Object.entries({
 const jiraAuthorizationHeader = `Basic ${Buffer.from(`${JIRA_USER_EMAIL}:${JIRA_TOKEN}`).toString("base64")}`;
 
 // Jira REST call -> { ok, status, body } where body is parsed JSON or raw text.
-async function callJiraRest(httpMethod, endpointPath, requestPayload) {
-  const response = await fetchWithRetry(
-    () =>
-      fetchWithTimeout(`${JIRA_REST_BASE_URL}${endpointPath}`, {
-        method: httpMethod,
-        headers: {
-          Authorization: jiraAuthorizationHeader,
-          Accept: "application/json",
-          ...(requestPayload ? { "Content-Type": "application/json" } : {}),
-        },
-        ...(requestPayload ? { body: JSON.stringify(requestPayload) } : {}),
-      }),
-    `${httpMethod} ${endpointPath}`,
-  );
+// `retry: false` is for a call that must not be replayed (a transition): it is sent once,
+// and a network error comes back as status 0 instead of throwing.
+async function callJiraRest(httpMethod, endpointPath, requestPayload, { retry = true } = {}) {
+  const request = () =>
+    fetchWithTimeout(`${JIRA_REST_BASE_URL}${endpointPath}`, {
+      method: httpMethod,
+      headers: {
+        Authorization: jiraAuthorizationHeader,
+        Accept: "application/json",
+        ...(requestPayload ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(requestPayload ? { body: JSON.stringify(requestPayload) } : {}),
+    });
+  let response;
+  if (retry) {
+    response = await fetchWithRetry(request, `${httpMethod} ${endpointPath}`);
+  } else {
+    try {
+      response = await request();
+    } catch (error) {
+      return { ok: false, status: 0, body: error.message };
+    }
+  }
   const responseText = await response.text();
   let parsedBody;
   try {
@@ -105,30 +116,43 @@ async function resolveIssueId(issueKey) {
   return body.id;
 }
 
+// A failed transition that may still have happened (network error, 5xx): the status
+// is read again rather than the transition replayed.
+const mayHaveApplied = (status) => status === 0 || status >= 500;
+
 // Drive an issue toward a "done"-category status, logging each hop as the resulting
 // status "<id> - <name>". At each step it prefers the known chain, then a transition
-// landing directly in a done status, then the first transition that is NOT a trap
-// (BLOCKED / WAITING * / BACK TO *). Stops when done or only traps remain. This walks
-// the Test Execution workflow (Open Request -> Ready to execute -> In execution ->
-// Execution completed -> Close) without hardcoding its ids.
+// landing directly in a done status, then a transition to an in-progress status. Apart
+// from the known chain, it never goes to a "to do" status or back to one already
+// visited, so the walk only moves forward. Stops when done or no such transition is left.
 async function driveToResolved(issueKey, preferredTransitionIds) {
   let status;
+  const visitedStatusIds = new Set();
   for (let hop = 0; hop < MAX_TRANSITION_HOPS; hop++) {
     const { body } = await callJiraRest("GET", `/issue/${issueKey}?fields=status&expand=transitions`);
     status = body.fields?.status;
     if (status?.statusCategory?.key === "done") break;
+    visitedStatusIds.add(status?.id);
 
-    const available = body.transitions || [];
+    const forward = (body.transitions || []).filter(
+      (t) => !TRAP_TRANSITION_NAME.test(t.name) && !visitedStatusIds.has(t.to?.id),
+    );
     const nextTransition =
-      available.find((t) => preferredTransitionIds.includes(t.id)) ||
-      available.find((t) => t.to?.statusCategory?.key === "done") ||
-      available.find((t) => !TRAP_TRANSITION_NAME.test(t.name));
+      forward.find((t) => preferredTransitionIds.includes(t.id)) ||
+      forward.find((t) => t.to?.statusCategory?.key === "done") ||
+      forward.find((t) => t.to?.statusCategory?.key === "indeterminate");
     if (!nextTransition) break;
 
-    const { ok } = await callJiraRest("POST", `/issue/${issueKey}/transitions`, {
-      transition: { id: nextTransition.id },
-    });
-    if (!ok) break;
+    const { ok, status: httpStatus } = await callJiraRest(
+      "POST",
+      `/issue/${issueKey}/transitions`,
+      { transition: { id: nextTransition.id } },
+      { retry: false },
+    );
+    if (!ok) {
+      if (mayHaveApplied(httpStatus)) continue;
+      break;
+    }
     status = nextTransition.to;
     console.log(`  transition ${nextTransition.id} (${nextTransition.name}) -> status ${status?.id} - ${status?.name}`);
   }
@@ -152,7 +176,7 @@ async function collectTestsFromContainer() {
   const graphqlEntity = SOURCE_TYPE === "test_execution" ? "getTestExecution" : "getTestPlan";
   const graphqlOperation =
     SOURCE_TYPE === "test_execution" ? "get-test-execution-tests" : "get-test-plan-tests";
-  const containerIssueId = /^[A-Z]+-[0-9]+$/.test(SOURCE_VALUE)
+  const containerIssueId = ISSUE_KEY_REGEX.test(SOURCE_VALUE)
     ? await resolveIssueId(SOURCE_VALUE)
     : SOURCE_VALUE;
   const graphqlQuery = loadGraphqlOperation(graphqlOperation);
@@ -252,7 +276,7 @@ async function setTestTypeWithRetry(issueId, issueKey, desiredType) {
 // ABORTED so a crashed job leaves no lingering "in progress" run, and report whether
 // the execution has failures (any FAILED or ABORTED run). One pass over the runs.
 async function finalizeTestExecutionRuns(testExecutionKey) {
-  const issueId = /^[A-Z]+-[0-9]+$/.test(testExecutionKey)
+  const issueId = ISSUE_KEY_REGEX.test(testExecutionKey)
     ? await resolveIssueId(testExecutionKey)
     : testExecutionKey;
   const listQuery = loadGraphqlOperation("get-test-execution-results");
@@ -291,10 +315,16 @@ async function resolveTestExecution(testExecutionKey, hasFailures) {
     if (status?.name === targetStatusName) break;
     const nextTransition = (body.transitions || []).find((t) => allowedTransitionNames.includes(t.name));
     if (!nextTransition) break;
-    const { ok } = await callJiraRest("POST", `/issue/${testExecutionKey}/transitions`, {
-      transition: { id: nextTransition.id },
-    });
-    if (!ok) break;
+    const { ok, status: httpStatus } = await callJiraRest(
+      "POST",
+      `/issue/${testExecutionKey}/transitions`,
+      { transition: { id: nextTransition.id } },
+      { retry: false },
+    );
+    if (!ok) {
+      if (mayHaveApplied(httpStatus)) continue;
+      break;
+    }
     status = nextTransition.to;
     console.log(`  transition ${nextTransition.id} (${nextTransition.name}) -> status ${status?.id} - ${status?.name}`);
   }
