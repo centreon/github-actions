@@ -8,6 +8,7 @@ Delivery of rpm and deb packages, and of standalone files, to the Pulp repositor
 | `pulp/installers-delivery` | Deliver a standalone file (an installer, a package downloaded by url) to a file repository    |
 | `pulp/promote-to-stable`   | Promote the testing packages of a module to the stable repository                             |
 | `pulp/setup-cli`           | Install pulp-cli and authenticate with a GitHub OIDC token                                    |
+| `pulp/cypress-binary`      | Install the Cypress binary of a test job from Pulp, or from the publisher as a fallback       |
 
 `lib/` holds their shared scripts (repository layout, REST api, manifest, post-delivery
 checks) and `tests/` their bats tests; neither is an action. The inputs and outputs of
@@ -121,3 +122,32 @@ deliver-installer:
 - 24.04 and 24.10 deb packages are also mirrored into their dedicated legacy stable
   repository, whose suite is the plain distribution codename.
 - A promotion interrupted after the repository update can be run again.
+
+## Cypress binary
+
+```yaml
+e2e-test:
+  runs-on: ubuntu-26.04
+  permissions:
+    contents: read
+    id-token: write
+  steps:
+    # after the checkout and the installation of the dependencies
+    - uses: centreon/github-actions/pulp/cypress-binary@pulp/v1
+      with:
+        working_directory: centreon/tests/e2e
+        pulp_content_url: ${{ vars.PULP_CONTENT_URL }}
+        audience: ${{ vars.PULP_OIDC_AUDIENCE }}
+```
+
+- Install the dependencies with `CYPRESS_INSTALL_BINARY: "0"` first: the action reads the
+  Cypress version from `working_directory` and installs that binary.
+- The binary comes from the archive `cypress/<version>/linux-x64/cypress.tar.zst` of the
+  `installers-internal/ci-binaries` file repository, read with the OIDC token of the job
+  and extracted into the Cypress cache folder. delivery-tooling publishes the archives.
+- The action only reads the content url, so it also runs on a GitHub-hosted runner. The
+  calling repository needs a download rule in the Pulp configuration.
+- Whenever the archive cannot be installed, the binary is downloaded from the publisher,
+  with retries: a pull request from a fork has no token, and a new Cypress version is
+  only published in Pulp the next night. The `source` output tells which one was used.
+- The action ends with `cypress verify`.
