@@ -31,3 +31,14 @@ setup() {
   [ "$status" -eq 0 ]
   diff -r "${BATS_TEST_DIRNAME}/fixtures/features" "$FEATURES"
 }
+
+@test "a linked .feature file is not read" {
+  printf 'Feature: outside\n\n  Scenario: Outside the features\n    Given a\n' > "${BATS_TEST_TMPDIR}/outside.txt"
+  ln -s "${BATS_TEST_TMPDIR}/outside.txt" "${FEATURES}/linked.feature"
+  run env -i PATH="$PATH" FEATURES_DIR="$FEATURES" DRY_RUN=true node "${PACKAGE}/provision-tests/provision-tests.js"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Outside the features"* ]]
+  run env -i PATH="$PATH" FEATURES_DIR="$FEATURES" DRY_RUN=true node "${PACKAGE}/sync-gherkin/sync-gherkin.js"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Found 1 tagged scenario(s)"* ]]
+}

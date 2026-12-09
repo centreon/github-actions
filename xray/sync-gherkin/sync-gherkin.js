@@ -74,7 +74,7 @@ function holdsMoreThanSteps(xrayGherkin) {
   );
 }
 
-// Every *.feature file under a directory, recursively, in a stable order.
+// Every *.feature file under a directory, recursively, in a stable order; links are not followed.
 function listFeatureFiles(directory) {
   const files = [];
   const entries = fs.readdirSync(directory, { withFileTypes: true });
@@ -83,7 +83,7 @@ function listFeatureFiles(directory) {
     const entryPath = path.join(directory, dirEntry.name);
     if (dirEntry.isDirectory()) {
       files.push(...listFeatureFiles(entryPath));
-    } else if (dirEntry.name.endsWith(".feature")) {
+    } else if (dirEntry.isFile() && dirEntry.name.endsWith(".feature")) {
       files.push(entryPath);
     }
   }

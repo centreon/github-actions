@@ -51,14 +51,14 @@ async function createTest(summary, gherkin) {
   return key;
 }
 
-// Every *.feature file under a directory, recursively.
+// Every *.feature file under a directory, recursively; links are not followed.
 function listFeatureFiles(directory) {
   const files = [];
   for (const dirEntry of fs.readdirSync(directory, { withFileTypes: true })) {
     const entryPath = path.join(directory, dirEntry.name);
     if (dirEntry.isDirectory()) {
       files.push(...listFeatureFiles(entryPath));
-    } else if (dirEntry.name.endsWith(".feature")) {
+    } else if (dirEntry.isFile() && dirEntry.name.endsWith(".feature")) {
       files.push(entryPath);
     }
   }
