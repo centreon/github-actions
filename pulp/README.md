@@ -150,4 +150,5 @@ e2e-test:
 - Whenever the archive cannot be installed, the binary is downloaded from the publisher,
   with retries: a pull request from a fork has no token, and a new Cypress version is
   only published in Pulp the next night. The `source` output tells which one was used.
-- The action ends with `cypress verify`.
+- The action ends with `cypress verify`, retried when it fails: it times out now and then
+  on a slow runner.

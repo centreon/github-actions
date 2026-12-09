@@ -15,14 +15,13 @@ setup() {
   printf '#!/bin/sh\necho 15.0.0\n' > "${BIN}/node"
   printf '#!/bin/sh\necho "$1" >> "%s"\n' "${BATS_TEST_TMPDIR}/sleeps" > "${BIN}/sleep"
 
-  # cypress install fails as many times as the "install-failures" file says
+  # cypress <command> fails as many times as the "<command>-failures" file says
   cat > "${PACKAGE}/node_modules/.bin/cypress" << STUB
 #!/usr/bin/env bash
 echo "cypress \$*" >> "${CALLS}"
-[[ "\$1" == "install" ]] || exit 0
-left=\$(cat "${BATS_TEST_TMPDIR}/install-failures" 2> /dev/null || echo 0)
+left=\$(cat "${BATS_TEST_TMPDIR}/\$1-failures" 2> /dev/null || echo 0)
 ((left > 0)) || exit 0
-echo \$((left - 1)) > "${BATS_TEST_TMPDIR}/install-failures"
+echo \$((left - 1)) > "${BATS_TEST_TMPDIR}/\$1-failures"
 exit 1
 STUB
 
@@ -135,4 +134,21 @@ with_token() {
   install_binary
   [ "$status" -eq 1 ]
   [[ "$output" == *"cypress is not installed"* ]]
+}
+
+@test "a failed verification is retried" {
+  echo 2 > "${BATS_TEST_TMPDIR}/verify-failures"
+  with_token
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'cypress verify' "$CALLS")" -eq 3 ]
+  [ "$(grep -c 'cypress install' "$CALLS")" -eq 0 ]
+  [ "$(tr '\n' ' ' < "${BATS_TEST_TMPDIR}/sleeps")" = "10 10 " ]
+}
+
+@test "a binary that never verifies fails the step" {
+  echo 99 > "${BATS_TEST_TMPDIR}/verify-failures"
+  with_token
+  [ "$status" -eq 1 ]
+  [ "$(grep -c 'cypress verify' "$CALLS")" -eq 3 ]
+  [[ "$output" == *"could not be verified"* ]]
 }

@@ -19,6 +19,10 @@ PUBLISHER_ATTEMPTS=10
 PUBLISHER_TIMEOUT=300
 PUBLISHER_RETRY_WAIT=30
 
+# cypress verify times out now and then on a slow runner
+VERIFY_ATTEMPTS=3
+VERIFY_RETRY_WAIT=10
+
 cd "$WORKING_DIRECTORY"
 CYPRESS="./node_modules/.bin/cypress"
 if [[ ! -x "$CYPRESS" ]]; then
@@ -100,4 +104,14 @@ fi
 echo "[INFO] Cypress ${VERSION} installed from ${SOURCE}"
 echo "source=${SOURCE}" >> "$GITHUB_OUTPUT"
 
-"$CYPRESS" verify
+for ((attempt = 1; attempt <= VERIFY_ATTEMPTS; attempt++)); do
+  if "$CYPRESS" verify; then
+    exit 0
+  fi
+  if ((attempt < VERIFY_ATTEMPTS)); then
+    echo "[WARN] cypress verify attempt ${attempt}/${VERIFY_ATTEMPTS} failed, retrying in ${VERIFY_RETRY_WAIT}s"
+    sleep "$VERIFY_RETRY_WAIT"
+  fi
+done
+echo "::error::Cypress ${VERSION} could not be verified"
+exit 1
