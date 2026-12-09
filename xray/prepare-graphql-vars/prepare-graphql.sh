@@ -2,6 +2,7 @@
 set -euo pipefail
 
 LIMIT="${LIMIT:-1}"
+ISSUE_TYPE="${ISSUE_TYPE:-Test Plan}"
 
 if ! [[ "$LIMIT" =~ ^[0-9]+$ ]]; then
   echo "ERROR: LIMIT must be an integer"
@@ -13,9 +14,6 @@ if [[ -z "${PROJECT_KEY:-}" ]]; then
 fi
 if [[ -z "${SUMMARY:-}" ]]; then
   missing_env_vars+=("SUMMARY")
-fi
-if [[ -z "${ISSUE_TYPE:-}" ]]; then
-  missing_env_vars+=("ISSUE_TYPE")
 fi
 if ((${#missing_env_vars[@]} > 0)); then
   echo "ERROR: required environment variable(s) ${missing_env_vars[*]} is/are empty"

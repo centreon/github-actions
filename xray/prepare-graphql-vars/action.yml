@@ -15,6 +15,7 @@ inputs:
   issue_type:
     description: "Issue type (e.g., Test Plan, Test Execution)"
     required: false
+    default: "Test Plan"
 
 outputs:
   graphql_vars:

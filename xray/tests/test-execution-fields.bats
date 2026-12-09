@@ -52,3 +52,9 @@ field() {
   [ "$(field .xrayFields.environments)" = '["CLOUD"]' ]
   [ "$(field -r .fields.summary)" = "[API] COMMON ONPREM Web" ]
 }
+
+@test "no Test Plan key unless one is given" {
+  build TEST_PLAN_KEY=
+  [ "$status" -eq 0 ]
+  [ "$(field '.xrayFields | has("testPlanKey")')" = "false" ]
+}

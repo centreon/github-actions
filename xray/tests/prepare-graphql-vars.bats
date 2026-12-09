@@ -25,10 +25,16 @@ prepare() {
 @test "missing values are all reported" {
   prepare PROJECT_KEY=MON
   [ "$status" -ne 0 ]
-  [[ "$output" == *"SUMMARY ISSUE_TYPE"* ]]
+  [[ "$output" == *"variable(s) SUMMARY is/are empty"* ]]
 }
 
 @test "a non-numeric limit is refused" {
   prepare PROJECT_KEY=MON SUMMARY=s ISSUE_TYPE=t LIMIT=abc
   [ "$status" -ne 0 ]
+}
+
+@test "the issue type defaults to Test Plan" {
+  prepare PROJECT_KEY=MON SUMMARY="placeholder plan"
+  [ "$status" -eq 0 ]
+  [ "$(sed -n 's/^graphql_vars=//p' "$GITHUB_OUTPUT" | jq -r .issueType)" = "Test Plan" ]
 }

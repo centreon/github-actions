@@ -91,7 +91,8 @@ const payload = {
     labels: ["automated-tests", "github-actions"],
   },
   xrayFields: {
-    testPlanKey: env.TEST_PLAN_KEY,
+    // An empty key is looked up by Xray: leave it out when there is no Test Plan.
+    ...(env.TEST_PLAN_KEY ? { testPlanKey: env.TEST_PLAN_KEY } : {}),
     environments,
   },
 };
