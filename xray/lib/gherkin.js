@@ -104,6 +104,8 @@ function normalizeGherkin(text) {
 }
 
 module.exports = {
+  COMMENT_REGEX,
+  DOC_STRING_DELIMITER_REGEX,
   SCENARIO_REGEX,
   FEATURE_REGEX,
   SECTION_REGEX,

@@ -20,9 +20,6 @@ const {
   normalizeGherkin,
 } = require("../lib/gherkin");
 
-// A Jira issue-key tag used as an Xray Test reference, e.g. @MON-12345 or @QA2-7. An
-// @REQ_<KEY> tag links a requirement, not a Test.
-const JIRA_PROJECT_KEY_TAG_REGEX = /(?:^|\s)@(?!REQ_)[A-Z][A-Z0-9_]*-\d+\b/;
 // The @ignore tag itself, not a tag that starts with it such as @ignore-firefox.
 const IGNORE_TAG_REGEX = /(?:^|\s)@ignore(?=\s|$)/;
 
@@ -33,6 +30,10 @@ if (!PROJECT_KEY_REGEX.test(projectKey)) {
   console.error(`ERROR: PROJECT_KEY is not a Jira project key: ${projectKey}`);
   process.exit(1);
 }
+// A key of the project used as an Xray Test reference, e.g. @MON-12345. An @REQ_<KEY>
+// tag links a requirement, an environment tag such as @RHEL-9 links nothing, and the key
+// must end the tag (@MON-123-flaky is not MON-123).
+const JIRA_PROJECT_KEY_TAG_REGEX = new RegExp(`(?:^|\\s)@${projectKey}-\\d+(?![\\w-])`);
 const dryRun = process.env.DRY_RUN === "true";
 const untagged = [];
 

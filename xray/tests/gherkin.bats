@@ -66,7 +66,7 @@ gherkin() {
   mkdir -p "${BATS_TEST_TMPDIR}/features"
   printf 'Feature: f\n\n  @REQ_MON-5\n  Scenario: Requirement only\n    Given a\n\n  @QA2-7\n  Scenario: Tagged with a digit key\n    Given b\n' \
     > "${BATS_TEST_TMPDIR}/features/a.feature"
-  run env -i PATH="$PATH" FEATURES_DIR="${BATS_TEST_TMPDIR}/features" DRY_RUN=true node "${PACKAGE}/provision-tests/provision-tests.js"
+  run env -i PATH="$PATH" FEATURES_DIR="${BATS_TEST_TMPDIR}/features" PROJECT_KEY=QA2 DRY_RUN=true node "${PACKAGE}/provision-tests/provision-tests.js"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Requirement only"* ]]
   [[ "$output" != *"Tagged with a digit key"* ]]
@@ -91,4 +91,49 @@ gherkin() {
   [ "$status" -eq 0 ]
   [[ "$output" != *"Inside ignored rule"* ]]
   [[ "$output" == *"Inside other rule"* ]]
+}
+
+@test "a tag that only starts with a key is not that key" {
+  mkdir -p "${BATS_TEST_TMPDIR}/features"
+  printf 'Feature: f\n\n  @MON-123-flaky\n  Scenario: Suffixed tag\n    Given a\n\n  @MON-12\n  Scenario: Real key\n    Given b\n' \
+    > "${BATS_TEST_TMPDIR}/features/a.feature"
+  run node -e '
+    const { extractTaggedScenarios } = require(process.argv[1]);
+    console.log(JSON.stringify(extractTaggedScenarios(process.argv[2]).scenarios.map((s) => s.key)));
+  ' "${PACKAGE}/sync-gherkin/sync-gherkin.js" "${BATS_TEST_TMPDIR}/features"
+  [ "$output" = '["MON-12"]' ]
+  run env -i PATH="$PATH" FEATURES_DIR="${BATS_TEST_TMPDIR}/features" DRY_RUN=true node "${PACKAGE}/provision-tests/provision-tests.js"
+  [[ "$output" == *"Suffixed tag"* ]]
+  [[ "$output" != *"Real key"* ]]
+}
+
+@test "provision counts only the keys of its project as a Test link" {
+  mkdir -p "${BATS_TEST_TMPDIR}/features"
+  printf 'Feature: f\n\n  @RHEL-9\n  Scenario: Environment tag only\n    Given a\n\n  @MON-7\n  Scenario: Project key\n    Given b\n' \
+    > "${BATS_TEST_TMPDIR}/features/a.feature"
+  run env -i PATH="$PATH" FEATURES_DIR="${BATS_TEST_TMPDIR}/features" DRY_RUN=true node "${PACKAGE}/provision-tests/provision-tests.js"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Environment tag only"* ]]
+  [[ "$output" != *"Project key"* ]]
+}
+
+@test "a doc string change is a change, a whole-step re-indent is not" {
+  run node -e '
+    const { comparisonKey } = require(process.argv[1]);
+    const base = "Given a payload\n  \"\"\"\n  key:\n    v: 1\n\n  other: 2\n  \"\"\"";
+    const moved = "Given a payload\n  \"\"\"\n  key:\n  v: 1\n\n  other: 2\n  \"\"\"";
+    const noBlank = "Given a payload\n  \"\"\"\n  key:\n    v: 1\n  other: 2\n  \"\"\"";
+    const shifted = "Given a payload\n    \"\"\"\n    key:\n      v: 1\n\n    other: 2\n    \"\"\"";
+    const k = comparisonKey;
+    console.log(k(base) === k(moved), k(base) === k(noBlank), k(base) === k(shifted));
+  ' "${PACKAGE}/sync-gherkin/sync-gherkin.js"
+  [ "$output" = "false false true" ]
+}
+
+@test "a comment between a tag and Examples does not protect the Test" {
+  run node -e '
+    const { holdsMoreThanSteps } = require(process.argv[1]);
+    console.log(holdsMoreThanSteps("Given a\n\n@smoke\n# data set\nExamples:\n| a |"));
+  ' "${PACKAGE}/sync-gherkin/sync-gherkin.js"
+  [ "$output" = "false" ]
 }

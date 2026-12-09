@@ -54,3 +54,30 @@ sync() {
   [[ "$output" == *"Query complexity"* ]]
   [ "$(wc -l < "$LOG")" -eq 1 ]
 }
+
+# one Test of MON-1 with the given type and definition, then an empty answer for MON-999
+one_test() {
+  printf '[[200, {"data": {"getTests": {"total": 1, "results": [{"issueId": "1", %s, "jira": {"key": "MON-1"}}]}}}], [200, {"data": {"getTests": {"total": 0, "results": []}}}], [200, {"data": {"getCoverableIssues": {"total": 0, "results": []}}}]]' "$1"
+}
+
+@test "a Manual Test with steps is never converted" {
+  serve "$(one_test '"gherkin": null, "steps": [{"id": "s1"}], "testType": {"kind": "Steps", "name": "Manual"}')"
+  sync
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"MON-1 is a Manual Test with steps in Xray, not overwritten"* ]]
+  ! grep -q 'updateTestType\|updateGherkinTestDefinition' "$LOG"
+}
+
+@test "an empty Manual Test is still converted" {
+  serve "$(one_test '"gherkin": null, "steps": [], "testType": {"kind": "Steps", "name": "Manual"}')"
+  sync DRY_RUN=true
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[dry-run] MON-1 outdated (type Manual -> Cucumber)"* ]]
+}
+
+@test "the Tests are read with their steps" {
+  serve "$(one_test '"gherkin": "Given a user\nThen it works", "steps": [], "testType": {"kind": "Gherkin", "name": "Cucumber"}')"
+  sync DRY_RUN=true
+  [ "$status" -eq 0 ]
+  grep -q 'steps' "$LOG"
+}

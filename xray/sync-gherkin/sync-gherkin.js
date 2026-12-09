@@ -19,6 +19,8 @@ const {
   PROJECT_KEY_REGEX,
 } = require("../lib/xray-client");
 const {
+  COMMENT_REGEX,
+  DOC_STRING_DELIMITER_REGEX,
   SCENARIO_REGEX,
   FEATURE_REGEX,
   EXAMPLES_REGEX,
@@ -50,19 +52,37 @@ if (!PROJECT_KEY_REGEX.test(PROJECT_KEY)) {
 }
 
 const dryRun = DRY_RUN === "true";
-const keyTagRegex = () => new RegExp(`@(${PROJECT_KEY}-\\d+)\\b`, "g");
+// The key must end the tag: @MON-123-flaky is not MON-123.
+const keyTagRegex = () => new RegExp(`@(${PROJECT_KEY}-\\d+)(?![\\w-])`, "g");
 
 // Comparison form of a normalized definition: Xray re-indents Examples, aligns tables
-// and collapses spaces on its side, so layout alone must not trigger a rewrite.
+// and collapses spaces on its side, so layout alone must not trigger a rewrite. Doc
+// string content is text: its blank lines and its indentation, relative to the opening
+// delimiter, are kept.
 function comparisonKey(gherkin) {
-  return gherkin
-    .split("\n")
-    .map((line) => {
-      const trimmed = line.trim().replace(/\s+/g, " ");
-      return trimmed.startsWith("|") ? trimmed.split("|").map((cell) => cell.trim()).join("|") : trimmed;
-    })
-    .filter((line) => line !== "")
-    .join("\n");
+  const lines = gherkin.split("\n");
+  const inDocString = docStringLines(lines);
+  const indentOf = (line) => line.length - line.trimStart().length;
+  const kept = [];
+  let docIndent = null;
+  lines.forEach((line, index) => {
+    if (inDocString.has(index)) {
+      if (docIndent === null) {
+        docIndent = indentOf(line);
+        kept.push(line.trim());
+      } else if (DOC_STRING_DELIMITER_REGEX.test(line) && !inDocString.has(index + 1)) {
+        docIndent = null;
+        kept.push(line.trim());
+      } else {
+        kept.push(line.slice(Math.min(indentOf(line), docIndent)).trimEnd());
+      }
+      return;
+    }
+    const trimmed = line.trim().replace(/\s+/g, " ");
+    if (trimmed === "") return;
+    kept.push(trimmed.startsWith("|") ? trimmed.split("|").map((cell) => cell.trim()).join("|") : trimmed);
+  });
+  return kept.join("\n");
 }
 
 // An Xray definition holding more than one scenario's steps (Feature, Background, Rule,
@@ -75,7 +95,7 @@ function holdsMoreThanSteps(xrayGherkin) {
   const scenarioLines = lines.filter((line) => SCENARIO_REGEX.test(line)).length;
   const isScenarioTag = (index) => {
     let next = index + 1;
-    while (next < lines.length && (TAG_REGEX.test(lines[next]) || lines[next] === "")) next++;
+    while (next < lines.length && (TAG_REGEX.test(lines[next]) || COMMENT_REGEX.test(lines[next]) || lines[next] === "")) next++;
     return next >= lines.length || !EXAMPLES_REGEX.test(lines[next]);
   };
   return (
@@ -302,11 +322,16 @@ async function main() {
   const upToDateKeys = [];
   const outdatedKeys = [];
   const protectedKeys = [];
+  const manualKeys = [];
   for (const key of targetKeys) {
     const test = xrayTests.get(key);
     if (!test) continue;
     if (comparisonKey(normalizeGherkin(test.gherkin)) === comparisonKey(resolved.get(key).gherkin)) {
       upToDateKeys.push(key);
+    } else if (test.testType?.kind === "Steps" && (test.steps || []).length > 0) {
+      // Converting would drop the manual steps: only an empty Manual Test is converted.
+      console.log(`WARNING: ${key} is a Manual Test with steps in Xray, not overwritten`);
+      manualKeys.push(key);
     } else if (holdsMoreThanSteps(test.gherkin)) {
       console.log(`WARNING: ${key} holds more than one scenario's steps in Xray, not overwritten`);
       protectedKeys.push(key);
@@ -346,6 +371,7 @@ async function main() {
     ["Not a Test (ticket key used as a tag)", nonTestKeys.length],
     [notFoundLabel, unknownKeys.length],
     ["Not overwritten (Xray holds more than the steps)", protectedKeys.length],
+    ["Not overwritten (manual Test with steps)", manualKeys.length],
   ];
   // One row per key that needs a look; up-to-date Tests are only counted.
   const conflictOnly = conflictKeys.filter((key) => !missingKeys.includes(key));
@@ -359,6 +385,7 @@ async function main() {
     ...nonTestKeys.map((key) => [key, "Not a Test", `${nonTestTypes.get(key)} key: tag the scenario with a Test key`]),
     ...unknownKeys.map((key) => [key, notFoundLabel, classificationFailed ? "issue type lookup failed" : "deleted key, typo or non-coverable type"]),
     ...protectedKeys.map((key) => [key, "Not overwritten", "Feature, Background, Rule, tags or several scenarios in Xray"]),
+    ...manualKeys.map((key) => [key, "Not overwritten", "Manual Test with steps: check the tag, or convert it by hand"]),
   ];
   const cell = (text) => String(text).replaceAll("|", "\\|");
   const jiraUrl = (process.env.JIRA_URL || "https://centreon.atlassian.net").replace(/\/+$/, "");

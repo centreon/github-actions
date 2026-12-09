@@ -5,6 +5,9 @@ query GetTestsGherkin($jql: String!, $limit: Int!, $start: Int!) {
     results {
       issueId
       gherkin
+      steps {
+        id
+      }
       testType {
         name
         kind
