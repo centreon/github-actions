@@ -46,3 +46,11 @@ sync() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"HTTP 401"* ]]
 }
+
+@test "a GraphQL error that is not about a key fails the sync" {
+  serve '[[200, {"errors": [{"message": "Query complexity limit exceeded"}]}]]'
+  sync DRY_RUN=true
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Query complexity"* ]]
+  [ "$(wc -l < "$LOG")" -eq 1 ]
+}

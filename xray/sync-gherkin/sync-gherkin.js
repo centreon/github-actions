@@ -161,7 +161,10 @@ async function queryByKeys(operationName, entity, keys) {
     }
     return results;
   };
-  const isRejectedJql = (error) => error.message.startsWith("Xray GraphQL error");
+  // Jira names the key it cannot find ("An issue with key 'X' does not exist"); any
+  // other error (permission, rate limit, query) is not about a key and fails the sync.
+  const isUnknownKey = (error) =>
+    error.message.startsWith("Xray GraphQL error") && /does not exist/i.test(error.message);
 
   const results = [];
   for (let index = 0; index < keys.length; index += BATCH_SIZE) {
@@ -169,15 +172,17 @@ async function queryByKeys(operationName, entity, keys) {
     try {
       results.push(...(await readBatch(batch)));
     } catch (error) {
-      if (!isRejectedJql(error)) throw error;
+      if (!isUnknownKey(error)) throw error;
+      const unknownKeys = [];
       for (const key of batch) {
         try {
           results.push(...(await readBatch([key])));
         } catch (keyError) {
-          if (!isRejectedJql(keyError)) throw keyError;
-          console.log(`  ${key}: not found in Jira, skipped`);
+          if (!isUnknownKey(keyError)) throw keyError;
+          unknownKeys.push(key);
         }
       }
+      for (const key of unknownKeys) console.log(`  ${key}: not found in Jira, skipped`);
     }
   }
   return results;
