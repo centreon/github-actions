@@ -72,3 +72,10 @@ merge() {
     "${BATS_TEST_TMPDIR}/out.xml" "${BATS_TEST_TMPDIR}/gt-junit.xml"
   grep -q '<testcase name="\[API\] Hosts > list - res.status eq 200" classname="centreon-web/hosts.bru"/>' "${BATS_TEST_TMPDIR}/out.xml"
 }
+
+@test "a \$ pattern in a testcase name is kept as written" {
+  printf '%s\n' "<testsuites><testsuite name=\"Req\" package=\"Folder\" file=\"r.bru\"><testcase name=\"price eq \$'5' and \$& ok\" classname=\"x\"/></testsuite></testsuites>" \
+    > "${BATS_TEST_TMPDIR}/dollar-junit.xml"
+  node "${PACKAGE}/merge-junit/merge-junit.js" "${BATS_TEST_TMPDIR}/out.xml" "${BATS_TEST_TMPDIR}/dollar-junit.xml"
+  grep -qF "price eq \$'5' and \$& ok\" classname=\"x\"/>" "${BATS_TEST_TMPDIR}/out.xml"
+}

@@ -9,7 +9,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { createXrayGraphqlClient, loadGraphqlOperation } = require("../lib/xray-client");
+const { createXrayGraphqlClient, loadGraphqlOperation, PROJECT_KEY_REGEX } = require("../lib/xray-client");
 const {
   SCENARIO_REGEX,
   FEATURE_REGEX,
@@ -23,11 +23,16 @@ const {
 // A Jira issue-key tag used as an Xray Test reference, e.g. @MON-12345 or @QA2-7. An
 // @REQ_<KEY> tag links a requirement, not a Test.
 const JIRA_PROJECT_KEY_TAG_REGEX = /(?:^|\s)@(?!REQ_)[A-Z][A-Z0-9_]*-\d+\b/;
-const IGNORE_TAG_REGEX = /@ignore\b/;
+// The @ignore tag itself, not a tag that starts with it such as @ignore-firefox.
+const IGNORE_TAG_REGEX = /(?:^|\s)@ignore(?=\s|$)/;
 
 const featuresDir = process.env.FEATURES_DIR;
 const xrayToken = process.env.XRAY_TOKEN;
 const projectKey = process.env.PROJECT_KEY || "MON";
+if (!PROJECT_KEY_REGEX.test(projectKey)) {
+  console.error(`ERROR: PROJECT_KEY is not a Jira project key: ${projectKey}`);
+  process.exit(1);
+}
 const dryRun = process.env.DRY_RUN === "true";
 const untagged = [];
 

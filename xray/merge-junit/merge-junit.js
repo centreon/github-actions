@@ -59,13 +59,14 @@ function normalizeSuiteTestcaseNames(suiteBlock) {
     // Already normalized (a merged report read again): renaming it again would create new Tests.
     if (assertionName.startsWith("[API] ")) return testcaseTag;
     const normalizedTestcaseName = buildNormalizedName(folderName, requestName, assertionName);
-    let rewrittenTag = testcaseTag.includes('name="')
-      ? testcaseTag.replace(/\bname="[^"]*"/, `name="${normalizedTestcaseName}"`)
-      : testcaseTag.replace(/<testcase\b/, `<testcase name="${normalizedTestcaseName}"`);
+    // Replacement functions, so a "$&" or "$'" in a name is kept as written.
+    let rewrittenTag = /\sname="/.test(testcaseTag)
+      ? testcaseTag.replace(/\sname="[^"]*"/, () => ` name="${normalizedTestcaseName}"`)
+      : testcaseTag.replace(/<testcase\b/, () => `<testcase name="${normalizedTestcaseName}"`);
     if (stableClassname) {
-      rewrittenTag = rewrittenTag.includes('classname="')
-        ? rewrittenTag.replace(/\bclassname="[^"]*"/, `classname="${stableClassname}"`)
-        : rewrittenTag.replace(/<testcase\b/, `<testcase classname="${stableClassname}"`);
+      rewrittenTag = /\sclassname="/.test(rewrittenTag)
+        ? rewrittenTag.replace(/\sclassname="[^"]*"/, () => ` classname="${stableClassname}"`)
+        : rewrittenTag.replace(/<testcase\b/, () => `<testcase classname="${stableClassname}"`);
     }
     return rewrittenTag;
   });

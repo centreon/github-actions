@@ -13,7 +13,11 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { createXrayGraphqlClient, loadGraphqlOperation: loadGraphqlFile } = require("../lib/xray-client");
+const {
+  createXrayGraphqlClient,
+  loadGraphqlOperation: loadGraphqlFile,
+  PROJECT_KEY_REGEX,
+} = require("../lib/xray-client");
 const {
   SCENARIO_REGEX,
   FEATURE_REGEX,
@@ -27,7 +31,8 @@ const {
   normalizeGherkin,
 } = require("../lib/gherkin");
 
-const IGNORE_TAG_REGEX = /@ignore\b/;
+// The @ignore tag itself, not a tag that starts with it such as @ignore-firefox.
+const IGNORE_TAG_REGEX = /(?:^|\s)@ignore(?=\s|$)/;
 const BATCH_SIZE = 100;
 
 const {
@@ -38,6 +43,11 @@ const {
   TEST_KEYS = "",
   GHERKIN_TEST_TYPE = "Cucumber",
 } = process.env;
+
+if (!PROJECT_KEY_REGEX.test(PROJECT_KEY)) {
+  console.error(`ERROR: PROJECT_KEY is not a Jira project key: ${PROJECT_KEY}`);
+  process.exit(1);
+}
 
 const dryRun = DRY_RUN === "true";
 const keyTagRegex = () => new RegExp(`@(${PROJECT_KEY}-\\d+)\\b`, "g");
