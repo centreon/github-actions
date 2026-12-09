@@ -22,6 +22,18 @@ prepare() {
   [[ "$(jq -r .description <<< "$vars")" == *"owner/repo#develop (0123abc)"* ]]
 }
 
+@test "the summary loses its outer spaces, and a blank one is missing" {
+  prepare PROJECT_KEY=MON SUMMARY="  placeholder plan "
+  [ "$status" -eq 0 ]
+  vars=$(sed -n 's/^graphql_vars=//p' "$GITHUB_OUTPUT")
+  [ "$(jq -r .summary <<< "$vars")" = "placeholder plan" ]
+  [[ "$(jq -r .description <<< "$vars")" == "placeholder plan generated"* ]]
+
+  prepare PROJECT_KEY=MON SUMMARY="   "
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"SUMMARY"* ]]
+}
+
 @test "missing values are all reported" {
   prepare PROJECT_KEY=MON
   [ "$status" -ne 0 ]

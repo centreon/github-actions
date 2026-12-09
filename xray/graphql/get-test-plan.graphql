@@ -1,6 +1,6 @@
 # Query to get the TestPlan by JQL
-query GetTestPlans($jql: String!, $limit: Int!) {
-  getTestPlans(jql: $jql, limit: $limit) {
+query GetTestPlans($jql: String!, $limit: Int!, $start: Int) {
+  getTestPlans(jql: $jql, limit: $limit, start: $start) {
     total
     results {
       issueId

@@ -45,7 +45,7 @@ call() {
 }
 
 @test "a 5xx is retried, then the answer is used" {
-  stub_curl '502 bad gateway' '200 {"data":{"getTestPlans":{"total":1}}}'
+  stub_curl '502 bad gateway' '200 {"data":{"getTestPlans":{"total":0}}}'
   call GRAPHQL_OPERATION=get-test-plan
   [ "$status" -eq 0 ]
   [ "$(curl_calls)" -eq 2 ]
@@ -75,11 +75,39 @@ call() {
   [[ "$output" == *"$expected"* ]]
 }
 
-@test "a lookup matching more plans than it compares fails" {
+@test "the lookup reads every page of the matches" {
+  stub_curl \
+    '200 {"data":{"getTestPlans":{"total":2,"results":[{"issueId":"1","jira":{"key":"MON-1","summary":"placeholder plan 2"}}]}}}' \
+    '200 {"data":{"getTestPlans":{"total":2,"results":[{"issueId":"2","jira":{"key":"MON-2","summary":"placeholder plan"}}]}}}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -eq 0 ]
+  [ "$(curl_calls)" -eq 2 ]
+  grep -q '"start": 0' "${BATS_TEST_TMPDIR}/curl.calls"
+  grep -q '"start": 1' "${BATS_TEST_TMPDIR}/curl.calls"
+  response=$(sed -n '/^response<<EOF$/{n;p;}' "$GITHUB_OUTPUT")
+  [ "$(jq -c '.data.getTestPlans' <<< "$response")" = '{"total":1,"results":[{"issueId":"2","jira":{"key":"MON-2","summary":"placeholder plan"}}]}' ]
+}
+
+@test "a lookup that cannot read every match fails" {
   stub_curl '200 {"data":{"getTestPlans":{"total":150,"results":[]}}}'
   call GRAPHQL_OPERATION=get-test-plan
   [ "$status" -ne 0 ]
-  [[ "$output" == *"more than the 100 compared"* ]]
+  [[ "$output" == *"read 0 of the 150 plans"* ]]
+}
+
+@test "the summary is compared and created without its outer spaces" {
+  stub_curl '200 {"data":{"getTestPlans":{"total":1,"results":[{"issueId":"2","jira":{"key":"MON-2","summary":"placeholder plan"}}]}}}'
+  VARIABLES='{"projectKey":"MON","summary":"  placeholder plan ","limit":1}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -eq 0 ]
+  response=$(sed -n '/^response<<EOF$/{n;p;}' "$GITHUB_OUTPUT")
+  [ "$(jq -r '.data.getTestPlans.total' <<< "$response")" = "1" ]
+
+  stub_curl '200 {"data":{"createTestPlan":{"testPlan":{"issueId":"3"}}}}'
+  VARIABLES='{"projectKey":"MON","summary":" placeholder plan  ","description":"d"}'
+  call GRAPHQL_OPERATION=create-test-plan
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"summary": "placeholder plan"'* ]]
 }
 
 @test "create-test-plan sends the priority and accepts no labels" {

@@ -12,7 +12,11 @@ missing_env_vars=()
 if [[ -z "${PROJECT_KEY:-}" ]]; then
   missing_env_vars+=("PROJECT_KEY")
 fi
-if [[ -z "${SUMMARY:-}" ]]; then
+# Jira stores a summary without its outer spaces: send that same value.
+SUMMARY="${SUMMARY:-}"
+SUMMARY="${SUMMARY#"${SUMMARY%%[![:space:]]*}"}"
+SUMMARY="${SUMMARY%"${SUMMARY##*[![:space:]]}"}"
+if [[ -z "$SUMMARY" ]]; then
   missing_env_vars+=("SUMMARY")
 fi
 if ((${#missing_env_vars[@]} > 0)); then
