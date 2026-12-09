@@ -24,7 +24,7 @@ runs:
         CLIENT_ID: ${{ inputs.client_id }}
         CLIENT_SECRET: ${{ inputs.client_secret }}
       run: |
-        token=$(bash "${{ github.action_path }}/auth.sh" "$CLIENT_ID" "$CLIENT_SECRET")
+        token=$(bash "${{ github.action_path }}/auth.sh")
 
         if [[ -z "$token" ]]; then
           echo "::error::Xray authentication failed: empty token"

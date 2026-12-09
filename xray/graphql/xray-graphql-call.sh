@@ -12,8 +12,6 @@ fi
 [[ -z "${INPUT_VARIABLES:-}" ]] && { echo "Missing INPUT_VARIABLES environment variable"; exit 1; }
 [[ -z "${XRAY_TOKEN:-}" ]] && { echo "Missing XRAY_TOKEN environment variable"; exit 1; }
 
-echo "RAW INPUT_VARIABLES: $INPUT_VARIABLES"
-
 # Parse input variables
 PROJECT_KEY=$(jq -r '.projectKey // empty' <<<"$INPUT_VARIABLES")
 SUMMARY=$(jq -r '.summary // empty' <<<"$INPUT_VARIABLES")
@@ -21,6 +19,10 @@ DESCRIPTION=$(jq -r '.description // empty' <<<"$INPUT_VARIABLES")
 LIMIT=$(jq -r '.limit // 20' <<<"$INPUT_VARIABLES")
 LABELS=$(jq -c '.labels // []' <<<"$INPUT_VARIABLES")
 PRIORITY=$(jq -r '.priority // empty' <<<"$INPUT_VARIABLES")
+if [[ -n "$PROJECT_KEY" && ! "$PROJECT_KEY" =~ ^[A-Z][A-Z0-9_]*$ ]]; then
+  echo "projectKey is not a Jira project key: $PROJECT_KEY"
+  exit 1
+fi
 # The lookup reads this many plans, then keeps the exact summary matches only.
 LOOKUP_LIMIT=100
 

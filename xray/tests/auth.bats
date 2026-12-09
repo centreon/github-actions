@@ -8,7 +8,7 @@ setup() {
 }
 
 authenticate() {
-  run env -i PATH="${BIN}:${PATH}" "$SCRIPT" placeholder-id placeholder-secret
+  run env -i PATH="${BIN}:${PATH}" CLIENT_ID=placeholder-id CLIENT_SECRET="${CLIENT_SECRET:-placeholder-secret}" "$SCRIPT"
 }
 
 @test "the token is printed without quotes" {
@@ -46,4 +46,16 @@ authenticate() {
   authenticate
   [ "$status" -eq 0 ]
   grep -q -- "--max-time 60" "${BATS_TEST_TMPDIR}/curl.calls"
+}
+
+@test "the credentials stay off the command line and are sent as valid JSON" {
+  stub_curl '200 "aaa.bbb.ccc"'
+  # Keep what curl reads on stdin, then answer as the stand-in does.
+  mv "$BIN/curl" "$BIN/curl-answer"
+  printf '#!/usr/bin/env bash\ncat > "%s/body"\nexec "%s/curl-answer" "$@"\n' "$BATS_TEST_TMPDIR" "$BIN" > "$BIN/curl"
+  chmod +x "$BIN/curl"
+  CLIENT_SECRET='pla"ce\holder' authenticate
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'pla"ce' "${BATS_TEST_TMPDIR}/curl.calls")" -eq 0 ]
+  [ "$(jq -r .client_secret "${BATS_TEST_TMPDIR}/body")" = 'pla"ce\holder' ]
 }

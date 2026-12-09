@@ -124,3 +124,21 @@ resolved='{"fields": {"status": {"id": "5", "name": "Resolved", "statusCategory"
   [ "$(grep -c "POST /rest/api/2/issue/MON-5/transitions" "$LOG")" -eq 1 ]
   grep -q 'POST /rest/api/2/issue/MON-5/transitions {"transition":{"id":"31"}}' "$LOG"
 }
+
+@test "the Jira token goes only to an https site" {
+  enrich SOURCE_TYPE=test_plan SOURCE_VALUE=10 JIRA_URL=http://jira.example.invalid
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"JIRA_URL must be an https URL"* ]]
+}
+
+@test "the Xray endpoint can be overridden by a loopback stand-in only" {
+  enrich SOURCE_TYPE=test_plan SOURCE_VALUE=10 XRAY_GRAPHQL_URL=https://xray.example.invalid/graphql
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"XRAY_GRAPHQL_URL must be a loopback URL"* ]]
+}
+
+@test "a Test Plan is named by a key or an id only" {
+  enrich SOURCE_TYPE=test_plan "SOURCE_VALUE=123/../../myself?x="
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"SOURCE_VALUE must be an issue key or id"* ]]
+}

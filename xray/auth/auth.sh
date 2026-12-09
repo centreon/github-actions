@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CLIENT_ID="$1"
-CLIENT_SECRET="$2"
+# The credentials come from the environment, never from the command line, and the
+# request body is built by jq, so any character in them is sent as is.
+: "${CLIENT_ID:?CLIENT_ID is required}" "${CLIENT_SECRET:?CLIENT_SECRET is required}"
+request_body=$(jq -n --arg client_id "$CLIENT_ID" --arg client_secret "$CLIENT_SECRET" \
+  '{client_id: $client_id, client_secret: $client_secret}')
 
 MAX_RETRIES=5
 RETRY_DELAY=2
@@ -12,11 +15,8 @@ while :; do
   # A stalled call times out as a 000 and is retried.
   response=$(curl -s --connect-timeout 10 --max-time 60 -w "\n%{http_code}" -X POST \
     -H "Content-Type: application/json" \
-    --data "{
-      \"client_id\": \"${CLIENT_ID}\",
-      \"client_secret\": \"${CLIENT_SECRET}\"
-    }" \
-    https://xray.cloud.getxray.app/api/v1/authenticate || true)
+    --data @- \
+    https://xray.cloud.getxray.app/api/v1/authenticate <<<"$request_body" || true)
 
   http_code=$(tail -n1 <<<"$response")
   body=$(sed '$d' <<<"$response")

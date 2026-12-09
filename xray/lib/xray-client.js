@@ -4,7 +4,24 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const XRAY_GRAPHQL_URL = process.env.XRAY_GRAPHQL_URL || "https://xray.cloud.getxray.app/api/v2/graphql";
+const LOOPBACK_URL_REGEX = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/|$)/;
+const HTTPS_URL_REGEX = /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/|$)/;
+
+// An endpoint the tokens are sent to: the default, or an override this check allows.
+function checkedEndpoint(variableName, allowHttps, fallback) {
+  const url = process.env[variableName] || fallback;
+  if (url !== fallback && !LOOPBACK_URL_REGEX.test(url) && !(allowHttps && HTTPS_URL_REGEX.test(url))) {
+    console.error(`ERROR: ${variableName} must be ${allowHttps ? "an https URL" : "a loopback URL (tests only)"}`);
+    process.exit(1);
+  }
+  return url.replace(/\/+$/, "");
+}
+
+// Overridden by the tests only, with a loopback stand-in.
+const XRAY_GRAPHQL_URL = checkedEndpoint("XRAY_GRAPHQL_URL", false, "https://xray.cloud.getxray.app/api/v2/graphql");
+const jiraBaseUrl = () => checkedEndpoint("JIRA_URL", true, "https://centreon.atlassian.net");
+// A Jira project key, as accepted in the inputs.
+const PROJECT_KEY_REGEX = /^[A-Z][A-Z0-9_]*$/;
 const MAX_HTTP_RETRIES = 5;
 const RETRY_DELAY_MS = 2000;
 // A stalled connection becomes a network error (retried like one) instead of hanging the job.
@@ -78,6 +95,8 @@ function loadGraphqlOperation(directory, operationName) {
 
 module.exports = {
   XRAY_GRAPHQL_URL,
+  jiraBaseUrl,
+  PROJECT_KEY_REGEX,
   fetchWithRetry,
   fetchWithTimeout,
   createXrayGraphqlClient,

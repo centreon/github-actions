@@ -76,6 +76,9 @@ the multipart import of the two files, then `enrich-tests` on the created Test E
 - **No default assignee or Test Plan.** `test-execution-fields` leaves the Test
   Execution unassigned unless `assignee_id` is given, and unlinked unless
   `test_plan_key` is.
+- **Checked inputs.** Project keys, Test Plan and Test Execution references must be Jira
+  keys (or issue ids); `jira_url` must be an https URL. The credentials are read from the
+  environment, never from a command line.
 - **What enrich-tests reports.** A test type that does not apply, or a status that
   stops short of the target, is a warning counted as "partially enriched"; a failed
   field update fails the job.

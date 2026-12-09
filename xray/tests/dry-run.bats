@@ -42,3 +42,16 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"Found 1 tagged scenario(s)"* ]]
 }
+
+@test "a tag that only starts with @ignore does not ignore the scenario" {
+  printf 'Feature: f\n\n  @ignore-firefox\n  Scenario: Runs elsewhere\n    Given a\n' > "${FEATURES}/variant.feature"
+  run env -i PATH="$PATH" FEATURES_DIR="$FEATURES" DRY_RUN=true node "${PACKAGE}/provision-tests/provision-tests.js"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Runs elsewhere"* ]]
+}
+
+@test "a PROJECT_KEY that is not a key is refused" {
+  run env -i PATH="$PATH" FEATURES_DIR="$FEATURES" DRY_RUN=true "PROJECT_KEY=.*" node "${PACKAGE}/sync-gherkin/sync-gherkin.js"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"PROJECT_KEY is not a Jira project key"* ]]
+}

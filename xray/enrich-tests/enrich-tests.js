@@ -13,9 +13,10 @@ const {
   fetchWithRetry,
   fetchWithTimeout,
   loadGraphqlOperation: loadGraphqlFile,
+  jiraBaseUrl,
 } = require("../lib/xray-client");
 
-const JIRA_REST_BASE_URL = `${(process.env.JIRA_URL || "https://centreon.atlassian.net").replace(/\/+$/, "")}/rest/api/2`;
+const JIRA_REST_BASE_URL = `${jiraBaseUrl()}/rest/api/2`;
 // Known Test resolution chain (Open Request -> Ready for implementation -> Start ->
 // Ready for review -> Resolved). Preferred when available; the walk falls back to any
 // transition leading to a done / in-progress status, so it also resolves the Test
@@ -66,6 +67,12 @@ for (const [variableName, variableValue] of Object.entries({
     console.error(`ERROR: missing required environment variable ${variableName}`);
     process.exit(1);
   }
+}
+
+// A Test Plan or Test Execution is named by its key or its numeric issue id, nothing else.
+if (SOURCE_TYPE !== "jql" && !ISSUE_KEY_REGEX.test(SOURCE_VALUE) && !/^[0-9]+$/.test(SOURCE_VALUE)) {
+  console.error(`ERROR: SOURCE_VALUE must be an issue key or id for ${SOURCE_TYPE}: ${SOURCE_VALUE}`);
+  process.exit(1);
 }
 
 const jiraAuthorizationHeader = `Basic ${Buffer.from(`${JIRA_USER_EMAIL}:${JIRA_TOKEN}`).toString("base64")}`;

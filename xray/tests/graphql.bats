@@ -98,3 +98,11 @@ call() {
   [ "$status" -ne 0 ]
   [ "$(curl_calls)" -eq 1 ]
 }
+
+@test "a projectKey that is not a key is refused" {
+  stub_curl '200 {}'
+  VARIABLES='{"projectKey":"MON\" OR project = \"SEC","summary":"placeholder plan"}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -ne 0 ]
+  [ "$(curl_calls)" -eq 0 ]
+}
