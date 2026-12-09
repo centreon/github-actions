@@ -10,13 +10,18 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createXrayGraphqlClient, loadGraphqlOperation } = require("../lib/xray-client");
-const { normalizeGherkin } = require("../lib/gherkin");
+const {
+  SCENARIO_REGEX,
+  FEATURE_REGEX,
+  scenarioLineIndexes,
+  tagLinesAbove,
+  scenarioBlock,
+  normalizeGherkin,
+} = require("../lib/gherkin");
 
-const SCENARIO_REGEX = /^(\s*)(?:Scenario|Scenario Outline):\s*(.+?)\s*$/;
-const FEATURE_REGEX = /^\s*Feature:/;
-const BLOCK_END_REGEX = /^\s*(?:@|Scenario|Feature|Rule|Background)\b/;
-// A Jira issue-key tag used as an Xray Test reference, e.g. @MON-12345.
-const JIRA_PROJECT_KEY_TAG_REGEX = /@[A-Z]+-\d/;
+// A Jira issue-key tag used as an Xray Test reference, e.g. @MON-12345 or @QA2-7. An
+// @REQ_<KEY> tag links a requirement, not a Test.
+const JIRA_PROJECT_KEY_TAG_REGEX = /(?:^|\s)@(?!REQ_)[A-Z][A-Z0-9_]*-\d+\b/;
 const IGNORE_TAG_REGEX = /@ignore\b/;
 
 const featuresDir = process.env.FEATURES_DIR;
@@ -59,29 +64,11 @@ function listFeatureFiles(directory) {
   return files;
 }
 
-// The contiguous tag lines directly above the line at `lineIndex`.
-function tagLinesAbove(lines, lineIndex) {
-  let firstTagIndex = lineIndex;
-  while (firstTagIndex > 0 && lines[firstTagIndex - 1].trim().startsWith("@")) {
-    firstTagIndex--;
-  }
-  return lines.slice(firstTagIndex, lineIndex);
-}
-
 const hasJiraKeyTag = (lines, lineIndex) =>
   tagLinesAbove(lines, lineIndex).some((line) => JIRA_PROJECT_KEY_TAG_REGEX.test(line));
 
 const isIgnored = (lines, lineIndex) =>
   tagLinesAbove(lines, lineIndex).some((line) => IGNORE_TAG_REGEX.test(line));
-
-// The scenario's gherkin: its line down to the next scenario / tag / feature / EOF.
-function scenarioGherkin(lines, scenarioIndex) {
-  let blockEnd = scenarioIndex + 1;
-  while (blockEnd < lines.length && !BLOCK_END_REGEX.test(lines[blockEnd])) {
-    blockEnd++;
-  }
-  return lines.slice(scenarioIndex, blockEnd).join("\n");
-}
 
 // Create the missing Tests in one feature file and inject their tags. Walks bottom-up
 // so inserting a tag never shifts a scenario line still to visit. Returns the count.
@@ -96,11 +83,12 @@ async function provisionFeatureFile(featureFile) {
   }
 
   let created = 0;
-  for (let index = lines.length - 1; index >= 0; index--) {
-    const match = lines[index].match(SCENARIO_REGEX);
-    if (!match || hasJiraKeyTag(lines, index) || isIgnored(lines, index)) {
+  // Bottom-up: a tag inserted above a scenario never shifts the lines still to visit.
+  for (const index of scenarioLineIndexes(lines).reverse()) {
+    if (hasJiraKeyTag(lines, index) || isIgnored(lines, index)) {
       continue;
     }
+    const match = lines[index].match(SCENARIO_REGEX);
 
     const [, indent, name] = match;
     if (dryRun) {
@@ -109,7 +97,7 @@ async function provisionFeatureFile(featureFile) {
       untagged.push({ location: `${shortPath}:${index + 1}`, name });
     } else {
       // Same definition as sync-gherkin writes, so a new Test is not rewritten on its next sync.
-      const key = await createTest(name, normalizeGherkin(scenarioGherkin(lines, index)));
+      const key = await createTest(name, normalizeGherkin(scenarioBlock(lines, index)));
       lines.splice(index, 0, `${indent}@${key}`);
       // Persist now so a later failure never re-creates a Test already made.
       fs.writeFileSync(featureFile, lines.join("\n"));

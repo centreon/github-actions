@@ -14,11 +14,18 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createXrayGraphqlClient, loadGraphqlOperation: loadGraphqlFile } = require("../lib/xray-client");
-const { normalizeGherkin } = require("../lib/gherkin");
+const {
+  SCENARIO_REGEX,
+  FEATURE_REGEX,
+  EXAMPLES_REGEX,
+  TAG_REGEX,
+  docStringLines,
+  scenarioLineIndexes,
+  tagLinesAbove,
+  scenarioBlock,
+  normalizeGherkin,
+} = require("../lib/gherkin");
 
-const SCENARIO_REGEX = /^\s*(?:Scenario|Scenario Outline):\s*(.+?)\s*$/;
-const FEATURE_REGEX = /^\s*Feature:/;
-const BLOCK_END_REGEX = /^\s*(?:@|Scenario|Feature|Rule|Background)\b/;
 const IGNORE_TAG_REGEX = /@ignore\b/;
 const BATCH_SIZE = 100;
 
@@ -48,11 +55,22 @@ function comparisonKey(gherkin) {
 }
 
 // An Xray definition holding more than one scenario's steps (Feature, Background, Rule,
-// tags, several scenarios) would lose content if overwritten: leave it for a human.
+// tags outside Examples, several scenarios) would lose content if overwritten: leave it
+// for a human. Doc string content is text, not structure.
 function holdsMoreThanSteps(xrayGherkin) {
-  const lines = (xrayGherkin || "").split(/\r?\n/).map((line) => line.trim());
+  const allLines = (xrayGherkin || "").split(/\r?\n/);
+  const inDocString = docStringLines(allLines);
+  const lines = allLines.map((line) => line.trim()).filter((line, index) => !inDocString.has(index));
   const scenarioLines = lines.filter((line) => SCENARIO_REGEX.test(line)).length;
-  return scenarioLines > 1 || lines.some((line) => /^(?:Feature|Background|Rule):/.test(line) || line.startsWith("@"));
+  const isScenarioTag = (index) => {
+    let next = index + 1;
+    while (next < lines.length && (TAG_REGEX.test(lines[next]) || lines[next] === "")) next++;
+    return next >= lines.length || !EXAMPLES_REGEX.test(lines[next]);
+  };
+  return (
+    scenarioLines > 1 ||
+    lines.some((line, index) => /^(?:Feature|Background|Rule):/.test(line) || (TAG_REGEX.test(line) && isScenarioTag(index)))
+  );
 }
 
 // Every *.feature file under a directory, recursively, in a stable order.
@@ -71,27 +89,8 @@ function listFeatureFiles(directory) {
   return files;
 }
 
-// The contiguous tag lines directly above the line at `lineIndex`.
-function tagLinesAbove(lines, lineIndex) {
-  let firstTagIndex = lineIndex;
-  while (firstTagIndex > 0 && lines[firstTagIndex - 1].trim().startsWith("@")) {
-    firstTagIndex--;
-  }
-  return lines.slice(firstTagIndex, lineIndex);
-}
-
 const isIgnored = (lines, lineIndex) =>
   tagLinesAbove(lines, lineIndex).some((line) => IGNORE_TAG_REGEX.test(line));
-
-// The scenario block: its line down to the next tag / scenario / feature / rule /
-// background / EOF (Examples included).
-function scenarioBlock(lines, scenarioIndex) {
-  let blockEnd = scenarioIndex + 1;
-  while (blockEnd < lines.length && !BLOCK_END_REGEX.test(lines[blockEnd])) {
-    blockEnd++;
-  }
-  return lines.slice(scenarioIndex, blockEnd).join("\n");
-}
 
 // Tagged scenarios of every feature file: [{ key, name, gherkin, location }].
 function extractTaggedScenarios(featuresDir) {
@@ -103,21 +102,20 @@ function extractTaggedScenarios(featuresDir) {
     const featureIndex = lines.findIndex((line) => FEATURE_REGEX.test(line));
     const featureIgnored = featureIndex !== -1 && isIgnored(lines, featureIndex);
 
-    lines.forEach((line, index) => {
-      const match = line.match(SCENARIO_REGEX);
-      if (!match) return;
+    for (const index of scenarioLineIndexes(lines)) {
+      const match = lines[index].match(SCENARIO_REGEX);
       const tags = tagLinesAbove(lines, index).join(" ");
       const keys = [...new Set([...tags.matchAll(keyTagRegex())].map((m) => m[1]))];
-      if (keys.length === 0) return;
+      if (keys.length === 0) continue;
       if (featureIgnored || isIgnored(lines, index)) {
         ignoredCount++;
-        return;
+        continue;
       }
       const gherkin = normalizeGherkin(scenarioBlock(lines, index));
       for (const key of keys) {
-        scenarios.push({ key, name: match[1], gherkin, location: `${shortPath}:${index + 1}` });
+        scenarios.push({ key, name: match[2], gherkin, location: `${shortPath}:${index + 1}` });
       }
-    });
+    }
   }
   return { scenarios, ignoredCount };
 }
