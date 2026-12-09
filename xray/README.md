@@ -8,8 +8,9 @@ Execution fields, enrichment of the imported Tests, and sync of the e2e scenario
 - uses: centreon/github-actions/xray/auth@xray/v1
 ```
 
-The Node scripts use only Node built-in modules and the global `fetch`: they need Node 20
-or newer, which GitHub-hosted runners provide. The Xray and Jira credentials are always
+The Node scripts use only Node built-in modules and the global `fetch`. Every action that
+runs one installs Node 24 with `actions/setup-node` first, so it also works in a container
+or on a self-hosted runner without Node; later steps of the job get that Node too. The Xray and Jira credentials are always
 passed as inputs, from the secrets of the calling repository.
 
 ## Actions
@@ -68,8 +69,9 @@ the multipart import of the two files, then `enrich-tests` on the created Test E
   `lib/gherkin.js`: a Test is created with the definition the sync compares with
   (steps and Examples, comments dropped, doc string content kept).
 - **Test Plan lookup.** `graphql` with `get-test-plan` returns only the plans whose
-  summary is exactly the one asked, and fails when more plans match than it compares,
-  rather than let the caller create a duplicate.
+  summary is exactly the one asked, without its outer spaces as Jira stores it. It reads
+  every plan the text search matches, 100 at a time, and fails when it cannot read them
+  all, rather than let the caller create a duplicate.
 - **Retries and timeouts.** Network errors, timeouts (60 s, `XRAY_HTTP_TIMEOUT_MS`),
   429 and 5xx are retried; client errors fail at once. A Jira transition is never
   replayed: after a failure the status is read again.
