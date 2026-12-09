@@ -63,9 +63,22 @@ the multipart import of the two files, then `enrich-tests` on the created Test E
   assertion.
 - **No duplicated Tests.** `provision-tests` never replays a Test creation (a 5xx may
   hide a write that happened) and writes each tag as soon as its Test exists.
-- **Retries.** Network errors, 429 and 5xx are retried; client errors fail at once.
-- **No default assignee.** `test-execution-fields` leaves the Test Execution unassigned
-  unless `assignee_id` is given.
+  `merge-junit` never merges its own output again.
+- **One reading of a scenario.** `provision-tests` and `sync-gherkin` share
+  `lib/gherkin.js`: a Test is created with the definition the sync compares with
+  (steps and Examples, comments dropped, doc string content kept).
+- **Test Plan lookup.** `graphql` with `get-test-plan` returns only the plans whose
+  summary is exactly the one asked, and fails when more plans match than it compares,
+  rather than let the caller create a duplicate.
+- **Retries and timeouts.** Network errors, timeouts (60 s, `XRAY_HTTP_TIMEOUT_MS`),
+  429 and 5xx are retried; client errors fail at once. A Jira transition is never
+  replayed: after a failure the status is read again.
+- **No default assignee or Test Plan.** `test-execution-fields` leaves the Test
+  Execution unassigned unless `assignee_id` is given, and unlinked unless
+  `test_plan_key` is.
+- **What enrich-tests reports.** A test type that does not apply, or a status that
+  stops short of the target, is a warning counted as "partially enriched"; a failed
+  field update fails the job.
 - **Components.** `normalize-environment` knows the components of `centreon/centreon`
   and `centreon/centreon-modules`; an unknown one becomes `UNKNOWN_COMPONENT`. Add a new
   component to `mapping-normalize.sh`.
