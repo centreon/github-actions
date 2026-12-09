@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/centreon/github-actions/compare/pulp/v1.2.0...pulp/v1.2.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **pulp:** retry the Cypress verification ([#26](https://github.com/centreon/github-actions/issues/26)) ([ff583dc](https://github.com/centreon/github-actions/commit/ff583dc5a99faa06b1f6769121df33609c7279e3))
+
 ## [1.2.0](https://github.com/centreon/github-actions/compare/pulp/v1.1.0...pulp/v1.2.0) (2026-12-09)
 
 
