@@ -134,3 +134,15 @@ call() {
   [ "$status" -ne 0 ]
   [ "$(curl_calls)" -eq 0 ]
 }
+
+@test "a lookup without a numeric total fails instead of reading as no plan" {
+  stub_curl '200 {"data":{"getTestPlans":{"results":[]}}}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"total"* ]]
+  [ ! -s "$GITHUB_OUTPUT" ]
+
+  stub_curl '200 {"data":{"getTestPlans":{"total":null,"results":[]}}}'
+  call GRAPHQL_OPERATION=get-test-plan
+  [ "$status" -ne 0 ]
+}

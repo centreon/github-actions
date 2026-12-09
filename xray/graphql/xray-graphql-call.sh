@@ -167,15 +167,20 @@ if [[ "$OPERATION" == "get-test-plan" ]]; then
   read_count=0
   while :; do
     xray_call "$(jq --argjson start "$read_count" '. + { start: $start }' <<<"$VARIABLES_JSON")"
-    matched=$(jq -r '.data.getTestPlans.total // 0' <<<"$GET_RESPONSE")
+    # A missing total is an inconclusive answer, never "no plan": the caller would create one.
+    matched=$(jq -r '.data.getTestPlans.total | if type == "number" then . else "missing" end' <<<"$GET_RESPONSE")
     page=$(jq -c '.data.getTestPlans.results // []' <<<"$GET_RESPONSE")
     page_count=$(jq 'length' <<<"$page")
     plans=$(jq -c --argjson page "$page" '. + $page' <<<"$plans")
     read_count=$((read_count + page_count))
-    if [[ "$matched" =~ ^[0-9]+$ ]] && ((read_count >= matched)); then
+    if [[ ! "$matched" =~ ^[0-9]+$ ]]; then
+      echo "ERROR: the Test Plan lookup returned no numeric total: refusing to read it as no plan"
+      exit 1
+    fi
+    if ((read_count >= matched)); then
       break
     fi
-    if [[ ! "$matched" =~ ^[0-9]+$ ]] || ((page_count == 0)); then
+    if ((page_count == 0)); then
       echo "ERROR: the Test Plan lookup read ${read_count} of the ${matched} plans it matched"
       exit 1
     fi
