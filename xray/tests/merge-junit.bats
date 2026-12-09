@@ -44,3 +44,31 @@ merge() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"No file matching"* ]]
 }
+
+@test "a previous merged report is never merged again" {
+  REPORTS="${BATS_TEST_TMPDIR}/reports"
+  cp -R "${BATS_TEST_DIRNAME}/fixtures/junit" "$REPORTS"
+  run env -i PATH="$PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" REPORT_PATH="$REPORTS" OUTPUT_FILE="${REPORTS}/merged-junit.xml" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  cp "${REPORTS}/merged-junit.xml" "${BATS_TEST_TMPDIR}/first.xml"
+  run env -i PATH="$PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" REPORT_PATH="$REPORTS" OUTPUT_FILE="${REPORTS}/merged-junit.xml" "$SCRIPT"
+  [ "$status" -eq 0 ]
+  cmp "${BATS_TEST_TMPDIR}/first.xml" "${REPORTS}/merged-junit.xml"
+}
+
+@test "a merged report read again keeps its names and classnames" {
+  cp "${BATS_TEST_DIRNAME}/fixtures/junit/a-junit.xml" "${BATS_TEST_TMPDIR}/once.xml"
+  JUNIT_CLASSNAME_FROM_FILE=centreon-web node "${PACKAGE}/merge-junit/merge-junit.js" \
+    "${BATS_TEST_TMPDIR}/once-junit.xml" "${BATS_TEST_TMPDIR}/once.xml"
+  JUNIT_CLASSNAME_FROM_FILE=centreon-web node "${PACKAGE}/merge-junit/merge-junit.js" \
+    "${BATS_TEST_TMPDIR}/twice.xml" "${BATS_TEST_TMPDIR}/once-junit.xml"
+  cmp "${BATS_TEST_TMPDIR}/once-junit.xml" "${BATS_TEST_TMPDIR}/twice.xml"
+}
+
+@test "a > in a request name does not end the tag" {
+  printf '%s\n' '<testsuites><testsuite name="Hosts > list" package="" file="hosts.bru"><testcase name="res.status eq 200" classname="api"/></testsuite></testsuites>' \
+    > "${BATS_TEST_TMPDIR}/gt-junit.xml"
+  JUNIT_CLASSNAME_FROM_FILE=centreon-web node "${PACKAGE}/merge-junit/merge-junit.js" \
+    "${BATS_TEST_TMPDIR}/out.xml" "${BATS_TEST_TMPDIR}/gt-junit.xml"
+  grep -q '<testcase name="\[API\] Hosts > list - res.status eq 200" classname="centreon-web/hosts.bru"/>' "${BATS_TEST_TMPDIR}/out.xml"
+}

@@ -14,6 +14,13 @@
 // URL, then request path), so a stable value keeps the same Xray Tests across upgrades.
 const fs = require("node:fs");
 
+// An opening tag up to its closing ">", where a ">" inside a quoted attribute value
+// (such as the "Folder > Request" names written below) does not end the tag.
+const TAG_BODY = String.raw`(?:[^>"]|"[^"]*")*`;
+const TESTCASE_TAG_REGEX = new RegExp(String.raw`<testcase\b${TAG_BODY}>`, "g");
+const TESTSUITE_OPENING_TAG_REGEX = new RegExp(String.raw`<testsuite\b${TAG_BODY}>`);
+const TESTSUITE_BLOCK_REGEX = new RegExp(String.raw`<testsuite\b${TAG_BODY}>(?:(?<=\/>)|[\s\S]*?<\/testsuite>)`, "g");
+
 const classnamePrefix = process.env.JUNIT_CLASSNAME_FROM_FILE || "";
 
 const [outputFile, ...inputFiles] = process.argv.slice(2);
@@ -41,14 +48,16 @@ function buildNormalizedName(folderName, requestName, assertionName) {
 
 // Rewrite every <testcase>'s name attribute inside a single <testsuite> block.
 function normalizeSuiteTestcaseNames(suiteBlock) {
-  const suiteOpeningTag = suiteBlock.match(/<testsuite\b[^>]*>/)[0];
+  const suiteOpeningTag = suiteBlock.match(TESTSUITE_OPENING_TAG_REGEX)[0];
   const folderName = readAttribute(suiteOpeningTag, "package");
   const requestName = readAttribute(suiteOpeningTag, "name");
   const suiteFile = readAttribute(suiteOpeningTag, "file");
   const stableClassname = classnamePrefix && suiteFile ? `${classnamePrefix}/${suiteFile}` : "";
 
-  return suiteBlock.replace(/<testcase\b[^>]*?\/?>/g, (testcaseTag) => {
+  return suiteBlock.replace(TESTCASE_TAG_REGEX, (testcaseTag) => {
     const assertionName = readAttribute(testcaseTag, "name");
+    // Already normalized (a merged report read again): renaming it again would create new Tests.
+    if (assertionName.startsWith("[API] ")) return testcaseTag;
     const normalizedTestcaseName = buildNormalizedName(folderName, requestName, assertionName);
     let rewrittenTag = testcaseTag.includes('name="')
       ? testcaseTag.replace(/\bname="[^"]*"/, `name="${normalizedTestcaseName}"`)
@@ -68,7 +77,7 @@ for (const inputFile of inputFiles) {
   // Match either a self-closing <testsuite .../> or a <testsuite ...>...</testsuite>
   // block. The two branches are kept separate so the non-greedy inner match is not
   // cut short by a self-closing child such as <testcase .../>.
-  const suiteBlocks = junitXml.match(/<testsuite\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/testsuite>)/g);
+  const suiteBlocks = junitXml.match(TESTSUITE_BLOCK_REGEX);
   if (suiteBlocks) {
     normalizedSuites.push(...suiteBlocks.map(normalizeSuiteTestcaseNames));
   }
