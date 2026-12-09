@@ -90,3 +90,11 @@ call() {
   [[ "$output" == *'"priority": "High"'* ]]
   [[ "$output" == *'"labels": []'* ]]
 }
+
+@test "a failed creation is never replayed" {
+  stub_curl '502 bad gateway' '200 {"data":{"createTestPlan":{"testPlan":{"issueId":"3"}}}}'
+  VARIABLES='{"projectKey":"MON","summary":"placeholder plan","description":"d"}'
+  call GRAPHQL_OPERATION=create-test-plan
+  [ "$status" -ne 0 ]
+  [ "$(curl_calls)" -eq 1 ]
+}

@@ -36,7 +36,8 @@ case "$OPERATION" in
     # A phrase search, with the reserved characters of the text search turned into
     # spaces: the text index splits words on them anyway, so the phrase still matches,
     # and the JQL stays valid. The exact comparison below uses the real summary.
-    phrase=$(tr '+&|!(){}[]^~*?:\\/"-' ' ' <<<"$SUMMARY")
+    reserved='[][+&|!(){}^~*?:\\/"-]'
+    phrase=${SUMMARY//$reserved/ }
     VARIABLES_JSON=$(jq -n \
       --arg jql "project = \"${PROJECT_KEY}\" AND summary ~ \"\\\"${phrase}\\\"\" ORDER BY created DESC" \
       --argjson limit "$LOOKUP_LIMIT" \
@@ -74,6 +75,12 @@ MAX_ATTEMPTS="${XRAY_MAX_ATTEMPTS:-3}"
 if [[ ! "$MAX_ATTEMPTS" =~ ^[1-9][0-9]{0,2}$ ]]; then
   echo "ERROR: XRAY_MAX_ATTEMPTS must be a positive integer, got '${MAX_ATTEMPTS}'"
   exit 1
+fi
+
+# A creation is never replayed: a failure may hide a plan that was created, and a second
+# one would make every later lookup fail on duplicates.
+if [[ "$OPERATION" == "create-test-plan" ]]; then
+  MAX_ATTEMPTS=1
 fi
 
 RETRY_DELAYS=(5 15)
