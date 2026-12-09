@@ -22,6 +22,7 @@ const {
   docStringLines,
   scenarioLineIndexes,
   tagLinesAbove,
+  inheritedTagLines,
   scenarioBlock,
   normalizeGherkin,
 } = require("../lib/gherkin");
@@ -89,8 +90,11 @@ function listFeatureFiles(directory) {
   return files;
 }
 
+// A scenario is ignored by its own @ignore or by the one of its Rule or Feature.
 const isIgnored = (lines, lineIndex) =>
-  tagLinesAbove(lines, lineIndex).some((line) => IGNORE_TAG_REGEX.test(line));
+  [...tagLinesAbove(lines, lineIndex), ...inheritedTagLines(lines, lineIndex)].some((line) =>
+    IGNORE_TAG_REGEX.test(line),
+  );
 
 // Tagged scenarios of every feature file: [{ key, name, gherkin, location }].
 function extractTaggedScenarios(featuresDir) {

@@ -71,3 +71,24 @@ gherkin() {
   [[ "$output" == *"Requirement only"* ]]
   [[ "$output" != *"Tagged with a digit key"* ]]
 }
+
+@test "tags separated from their keyword by blank or comment lines still apply" {
+  mkdir -p "${BATS_TEST_TMPDIR}/features"
+  printf 'Feature: f\n\n  @MON-5\n\n  Scenario: Blank line\n    Given a\n\n  @MON-6\n  # note\n  Scenario: Comment line\n    Given b\n\n  @ignore\n\n  Scenario: Ignored\n    Given c\n' \
+    > "${BATS_TEST_TMPDIR}/features/a.feature"
+  run env -i PATH="$PATH" FEATURES_DIR="${BATS_TEST_TMPDIR}/features" DRY_RUN=true node "${PACKAGE}/provision-tests/provision-tests.js"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Done: 0 test(s) to create"* ]]
+  run env -i PATH="$PATH" FEATURES_DIR="${BATS_TEST_TMPDIR}/features" DRY_RUN=true node "${PACKAGE}/sync-gherkin/sync-gherkin.js"
+  [[ "$output" == *"Found 2 tagged scenario(s)"* ]]
+}
+
+@test "an @ignore on a Rule applies to its scenarios only" {
+  mkdir -p "${BATS_TEST_TMPDIR}/features"
+  printf 'Feature: f\n\n  @ignore\n  Rule: ignored rule\n\n    Scenario: Inside ignored rule\n      Given a\n\n  Rule: other rule\n\n    Scenario: Inside other rule\n      Given b\n' \
+    > "${BATS_TEST_TMPDIR}/features/a.feature"
+  run env -i PATH="$PATH" FEATURES_DIR="${BATS_TEST_TMPDIR}/features" DRY_RUN=true node "${PACKAGE}/provision-tests/provision-tests.js"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Inside ignored rule"* ]]
+  [[ "$output" == *"Inside other rule"* ]]
+}

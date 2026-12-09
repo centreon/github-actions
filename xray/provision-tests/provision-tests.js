@@ -15,6 +15,7 @@ const {
   FEATURE_REGEX,
   scenarioLineIndexes,
   tagLinesAbove,
+  inheritedTagLines,
   scenarioBlock,
   normalizeGherkin,
 } = require("../lib/gherkin");
@@ -67,8 +68,11 @@ function listFeatureFiles(directory) {
 const hasJiraKeyTag = (lines, lineIndex) =>
   tagLinesAbove(lines, lineIndex).some((line) => JIRA_PROJECT_KEY_TAG_REGEX.test(line));
 
+// A scenario is ignored by its own @ignore or by the one of its Rule or Feature.
 const isIgnored = (lines, lineIndex) =>
-  tagLinesAbove(lines, lineIndex).some((line) => IGNORE_TAG_REGEX.test(line));
+  [...tagLinesAbove(lines, lineIndex), ...inheritedTagLines(lines, lineIndex)].some((line) =>
+    IGNORE_TAG_REGEX.test(line),
+  );
 
 // Create the missing Tests in one feature file and inject their tags. Walks bottom-up
 // so inserting a tag never shifts a scenario line still to visit. Returns the count.

@@ -5,6 +5,7 @@
 // and "Scenario Template" of "Scenario Outline".
 const SCENARIO_REGEX = /^(\s*)(?:Scenario Outline|Scenario Template|Scenario|Example):\s*(.+?)\s*$/;
 const FEATURE_REGEX = /^\s*Feature:/;
+const RULE_REGEX = /^\s*Rule:/;
 // Lines that start the next section, ending a scenario.
 const SECTION_REGEX = /^\s*(?:Scenario Outline|Scenario Template|Scenario|Example|Feature|Rule|Background):/;
 const EXAMPLES_REGEX = /^\s*(?:Examples|Scenarios):/;
@@ -36,13 +37,34 @@ function scenarioLineIndexes(lines) {
   return lines.map((line, index) => index).filter((index) => !inDocString.has(index) && SCENARIO_REGEX.test(lines[index]));
 }
 
-// The contiguous tag lines directly above the line at `lineIndex`.
+// The tag lines of the keyword at `lineIndex`: the tag lines above it, across blank and
+// comment lines, which Gherkin allows between tags and their keyword.
 function tagLinesAbove(lines, lineIndex) {
-  let firstTagIndex = lineIndex;
-  while (firstTagIndex > 0 && TAG_REGEX.test(lines[firstTagIndex - 1])) {
-    firstTagIndex--;
+  const tagLines = [];
+  for (let index = lineIndex - 1; index >= 0; index--) {
+    const line = lines[index];
+    if (TAG_REGEX.test(line)) tagLines.unshift(line);
+    else if (!COMMENT_REGEX.test(line) && line.trim() !== "") break;
   }
-  return lines.slice(firstTagIndex, lineIndex);
+  return tagLines;
+}
+
+// The tag lines a scenario inherits from its Feature and its Rule, if any.
+function inheritedTagLines(lines, scenarioIndex) {
+  const inDocString = docStringLines(lines);
+  const tagLines = [];
+  let ruleSeen = false;
+  for (let index = scenarioIndex - 1; index >= 0; index--) {
+    if (inDocString.has(index)) continue;
+    if (RULE_REGEX.test(lines[index]) && !ruleSeen) {
+      ruleSeen = true;
+      tagLines.push(...tagLinesAbove(lines, index));
+    } else if (FEATURE_REGEX.test(lines[index])) {
+      tagLines.push(...tagLinesAbove(lines, index));
+      break;
+    }
+  }
+  return tagLines;
 }
 
 // The scenario block: its line down to the next section, or to the tags of the next
@@ -90,6 +112,7 @@ module.exports = {
   docStringLines,
   scenarioLineIndexes,
   tagLinesAbove,
+  inheritedTagLines,
   scenarioBlock,
   normalizeGherkin,
 };
