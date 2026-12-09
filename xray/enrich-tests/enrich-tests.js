@@ -132,7 +132,7 @@ async function driveToResolved(issueKey, preferredTransitionIds) {
     const { body } = await callJiraRest("GET", `/issue/${issueKey}?fields=status&expand=transitions`);
     status = body.fields?.status;
     if (status?.statusCategory?.key === "done") break;
-    visitedStatusIds.add(status?.id);
+    if (status?.id) visitedStatusIds.add(status.id);
 
     const forward = (body.transitions || []).filter(
       (t) => !TRAP_TRANSITION_NAME.test(t.name) && !visitedStatusIds.has(t.to?.id),
@@ -309,11 +309,16 @@ async function resolveTestExecution(testExecutionKey, hasFailures) {
   const allowedTransitionNames = hasFailures ? TE_FAIL_PATH : TE_PASS_PATH;
   const targetStatusName = hasFailures ? TE_FAIL_TARGET_STATUS : TE_PASS_TARGET_STATUS;
   let status;
+  const visitedStatusIds = new Set();
   for (let hop = 0; hop < MAX_TRANSITION_HOPS; hop++) {
     const { body } = await callJiraRest("GET", `/issue/${testExecutionKey}?fields=status&expand=transitions`);
     status = body.fields?.status;
     if (status?.name === targetStatusName) break;
-    const nextTransition = (body.transitions || []).find((t) => allowedTransitionNames.includes(t.name));
+    if (status?.id) visitedStatusIds.add(status.id);
+    // The allowed transition furthest along the path, never back to a visited status.
+    const nextTransition = (body.transitions || [])
+      .filter((t) => allowedTransitionNames.includes(t.name) && !visitedStatusIds.has(t.to?.id))
+      .sort((a, b) => allowedTransitionNames.indexOf(b.name) - allowedTransitionNames.indexOf(a.name))[0];
     if (!nextTransition) break;
     const { ok, status: httpStatus } = await callJiraRest(
       "POST",

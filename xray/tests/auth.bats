@@ -40,3 +40,10 @@ authenticate() {
   [ "$status" -ne 0 ]
   [ "$(curl_calls)" -eq 6 ]
 }
+
+@test "a stalled call times out instead of hanging" {
+  stub_curl '200 "aaa.bbb.ccc"'
+  authenticate
+  [ "$status" -eq 0 ]
+  grep -q -- "--max-time 60" "${BATS_TEST_TMPDIR}/curl.calls"
+}

@@ -107,3 +107,20 @@ resolved='{"fields": {"status": {"id": "5", "name": "Resolved", "statusCategory"
   grep -q "GET /rest/api/2/issue/QA2-42?fields=id" "$LOG"
   grep -q '"id":"42"' "$LOG"
 }
+
+@test "a failed Test Execution goes straight to Execution failed, never back" {
+  serve '[[200, {"id": "5"}],
+          [200, {"data": {"getTestExecution": {"tests": {"total": 0, "results": []}}}}],
+          [200, {"id": "5"}],
+          [200, {"data": {"getTestExecution": {"testRuns": {"total": 1, "results": [{"id": "r1", "status": {"name": "FAILED"}}]}}}}],
+          [200, {"fields": {"status": {"id": "3", "name": "Executing"}}, "transitions": [
+            {"id": "11", "name": "Ready to execute", "to": {"id": "2", "name": "Ready"}},
+            {"id": "21", "name": "End execution", "to": {"id": "4", "name": "Execution completed"}},
+            {"id": "31", "name": "Execution to failed", "to": {"id": "9", "name": "Execution failed"}}]}],
+          [204, ""],
+          [200, {"fields": {"status": {"id": "9", "name": "Execution failed"}}, "transitions": []}]]'
+  enrich SOURCE_TYPE=test_execution SOURCE_VALUE=MON-5 RESOLVE=true
+  [ "$status" -eq 0 ]
+  [ "$(grep -c "POST /rest/api/2/issue/MON-5/transitions" "$LOG")" -eq 1 ]
+  grep -q 'POST /rest/api/2/issue/MON-5/transitions {"transition":{"id":"31"}}' "$LOG"
+}

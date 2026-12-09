@@ -9,7 +9,8 @@ RETRY_DELAY=2
 
 attempt=0
 while :; do
-  response=$(curl -s -w "\n%{http_code}" -X POST \
+  # A stalled call times out as a 000 and is retried.
+  response=$(curl -s --connect-timeout 10 --max-time 60 -w "\n%{http_code}" -X POST \
     -H "Content-Type: application/json" \
     --data "{
       \"client_id\": \"${CLIENT_ID}\",
