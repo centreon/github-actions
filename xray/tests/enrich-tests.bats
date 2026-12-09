@@ -142,3 +142,11 @@ resolved='{"fields": {"status": {"id": "5", "name": "Resolved", "statusCategory"
   [ "$status" -ne 0 ]
   [[ "$output" == *"SOURCE_VALUE must be an issue key or id"* ]]
 }
+
+@test "an unknown Test Plan is named in the error" {
+  serve '[[200, {"data": {"getTestPlan": null}}]]'
+  enrich SOURCE_TYPE=test_plan SOURCE_VALUE=123 LABELS=QA
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"test_plan 123 not found"* ]]
+  [[ "$output" != *"Cannot read properties"* ]]
+}

@@ -190,7 +190,9 @@ async function collectTestsFromContainer() {
 
   return fetchAllPages(async (pageStart) => {
     const responseJson = await callXrayGraphql(graphqlQuery, { id: containerIssueId, start: pageStart });
-    const testsPage = responseJson.data[graphqlEntity].tests;
+    const container = responseJson.data?.[graphqlEntity];
+    if (!container) throw new Error(`${SOURCE_TYPE} ${SOURCE_VALUE} not found`);
+    const testsPage = container.tests;
     return {
       // Xray may return null entries (a just-imported test not yet fully indexed) —
       // drop them so the enrich never crashes on eventual consistency.
