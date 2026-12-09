@@ -1,0 +1,33 @@
+name: "Pulp cypress-binary"
+description: "Install the Cypress binary of a package from Pulp, or from the publisher when Pulp cannot serve it"
+inputs:
+  working_directory:
+    description: "Directory of the package that depends on cypress, with its dependencies installed"
+    required: true
+  pulp_content_url:
+    description: "The pulp content url (empty: the binary comes from the publisher)"
+    required: true
+  audience:
+    description: "OIDC audience, must match the pulp server GITHUB_OIDC.audience (empty: the binary comes from the publisher)"
+    required: true
+  verify_timeout:
+    description: "Timeout of cypress verify in milliseconds (the 30 s of Cypress are too short on a slow runner)"
+    required: false
+    default: "60000"
+outputs:
+  source:
+    description: "Where the binary came from: pulp or publisher"
+    value: ${{ steps.install.outputs.source }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install the Cypress binary
+      id: install
+      shell: bash
+      env:
+        WORKING_DIRECTORY: ${{ inputs.working_directory }}
+        PULP_CONTENT_URL: ${{ inputs.pulp_content_url }}
+        AUDIENCE: ${{ inputs.audience }}
+        CYPRESS_VERIFY_TIMEOUT: ${{ inputs.verify_timeout }}
+      run: ${{ github.action_path }}/install.sh
