@@ -40,6 +40,9 @@ field() {
   [[ "$(field -r .fields.summary)" == "[API] NIGHTLY "* ]]
   build GITHUB_REF_NAME=hotfix-26.10-next
   [[ "$(field -r .fields.summary)" == "[API] HOTFIX "* ]]
+  build GITHUB_REF_NAME=testing-cloud-release-20270100-27.01-1
+  [[ "$(field -r .fields.summary)" == "[API] RELEASE "* ]]
+  [ "$(field -c '.xrayFields.environments[0]')" = '"RELEASE"' ]
   build RUN_TYPE=RELEASE
   [[ "$(field -r .fields.summary)" == "[API] RELEASE "* ]]
 }
