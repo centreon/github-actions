@@ -122,3 +122,88 @@ reupload() {
   [ "$(wc -l < "${STUB_DIR}/uploads")" -eq 2 ]
   [ "$(wc -l < "${STUB_DIR}/resolved")" -eq 3 ]
 }
+
+# repository_show <failures> : pulp-cli fails <failures> times, then answers;
+# the sleeps are recorded, not slept
+repository_show() {
+  local bin="${STUB_DIR}/show-bin"
+  mkdir -p "$bin"
+  echo "$1" > "${STUB_DIR}/failures"
+  cat > "${bin}/pulp" <<'STUB'
+#!/usr/bin/env bash
+echo "pulp $*" >> "${STUB_DIR}/pulp_calls"
+left=$(cat "${STUB_DIR}/failures")
+if ((left > 0)); then
+  echo $((left - 1)) > "${STUB_DIR}/failures"
+  echo "Error: <html>502 Bad Gateway</html>" >&2
+  exit 1
+fi
+echo '{"pulp_href": "/pulp/default/api/v3/repositories/deb/apt/1/", "latest_version_href": "/pulp/default/api/v3/repositories/deb/apt/1/versions/3/"}'
+STUB
+  printf '#!/bin/sh\necho "$1" >> "%s"\n' "${STUB_DIR}/sleeps" > "${bin}/sleep"
+  chmod +x "${bin}/pulp" "${bin}/sleep"
+  run env PATH="${bin}:${PATH}" STUB_DIR="$STUB_DIR" PULP_URL=https://pulp.invalid \
+    PULP_TOKEN=placeholder PULP_TOKEN_ISSUED_AT="$(date +%s)" \
+    bash -c 'source "$1"; pulp_repository_show deb apt-stable' _ "${BATS_TEST_DIRNAME}/../lib/api.sh"
+}
+
+@test "a repository read that fails three times is retried until it answers" {
+  repository_show 3
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .pulp_href <<< "${lines[-1]}")" = /pulp/default/api/v3/repositories/deb/apt/1/ ]
+  [ "$(grep -c "pulp deb repository show --name apt-stable" "${STUB_DIR}/pulp_calls")" -eq 4 ]
+  [ "$(tr '\n' ' ' < "${STUB_DIR}/sleeps")" = "5 10 15 " ]
+}
+
+@test "a repository read that never answers fails after four tries" {
+  repository_show 4
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"::error::Cannot read repository apt-stable after 4 attempts"* ]]
+  [ "$(wc -l < "${STUB_DIR}/pulp_calls")" -eq 4 ]
+}
+
+# get <status...> : each GET consumes the first status of the sequence (000 is a
+# network error); the sleeps are recorded, not slept
+get() {
+  local bin="${STUB_DIR}/get-bin"
+  mkdir -p "$bin"
+  printf '%s\n' "$@" > "${STUB_DIR}/statuses"
+  cat > "${bin}/curl" <<'STUB'
+#!/usr/bin/env bash
+echo "curl ${*: -1}" >> "${STUB_DIR}/curl_calls"
+status=$(head -n 1 "${STUB_DIR}/statuses")
+sed -i 1d "${STUB_DIR}/statuses"
+case "$status" in
+  000) exit 28 ;;
+  2*) printf '%s\n%s' '{"results": []}' "$status" ;;
+  *) printf '%s\n%s' "<html>$status</html>" "$status" ;;
+esac
+STUB
+  printf '#!/bin/sh\necho "$1" >> "%s"\n' "${STUB_DIR}/sleeps" > "${bin}/sleep"
+  chmod +x "${bin}/curl" "${bin}/sleep"
+  run env PATH="${bin}:${PATH}" STUB_DIR="$STUB_DIR" PULP_URL=https://pulp.invalid \
+    PULP_TOKEN=placeholder PULP_TOKEN_ISSUED_AT="$(date +%s)" \
+    bash -c 'source "$1"; get_json https://pulp.invalid/api/v3/content/' _ "${BATS_TEST_DIRNAME}/../lib/api.sh"
+}
+
+@test "a GET that hits gateway errors and a timeout is retried with a single body" {
+  get 502 000 503 200
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = '{"results": []}' ]
+  [ "$(wc -l < "${STUB_DIR}/curl_calls")" -eq 4 ]
+  [ "$(tr '\n' ' ' < "${STUB_DIR}/sleeps")" = "5 10 15 " ]
+}
+
+@test "a GET that keeps failing fails after four tries" {
+  get 502 502 502 502
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"::error::GET https://pulp.invalid/api/v3/content/ failed after 4 attempts (HTTP 502)"* ]]
+}
+
+@test "a GET answered with a 4xx is not retried" {
+  get 404 200
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"answered HTTP 404"* ]]
+  [ "$(wc -l < "${STUB_DIR}/curl_calls")" -eq 1 ]
+  [ ! -e "${STUB_DIR}/sleeps" ]
+}

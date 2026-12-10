@@ -84,7 +84,7 @@ if ! pulp_resource_exists "repositories/file/file" "$REPOSITORY_NAME"; then
 fi
 
 refresh_pulp_token
-REPOSITORY_HREF=$(pulp file repository show --name "$REPOSITORY_NAME" | jq -r '.pulp_href')
+REPOSITORY_HREF=$(pulp_repository_show file "$REPOSITORY_NAME" | jq -r '.pulp_href') || REPOSITORY_HREF=""
 [[ -n "$REPOSITORY_HREF" && "$REPOSITORY_HREF" != "null" ]] || {
   echo "::error::could not resolve the href of $REPOSITORY_NAME"
   exit 1
@@ -126,7 +126,7 @@ else
     "$PULP_URL/$PULP_DOMAIN/api/v3/content/file/files/")
   wait_task_race "$TASK_HREF" || { rc=$?; [[ $rc -eq 2 ]] && echo "::error::upload of $INSTALLER_NAME hit a retryable Pulp failure; re-run the job"; echo "::error::upload of $INSTALLER_NAME failed"; exit 1; }
   CONTENT_HREF=$(
-    content_curl -fsSL "$PULP_URL$TASK_HREF" | jq -r '.created_resources[] | select(contains("/content/file/files/"))' | head -1
+    get_json "$PULP_URL$TASK_HREF" | jq -r '.created_resources[] | select(contains("/content/file/files/"))' | head -1
   ) || CONTENT_HREF=""
   CONTENT_ACTION="uploaded"
 fi
@@ -139,11 +139,11 @@ echo "[INFO] removing superseded installers from $REPOSITORY_NAME"
 # an api that cannot be read is an error, never "nothing to remove": the previous build
 # would stay served next to the new one
 SUPERSEDED=$(
-  content_curl -fsSL "$PULP_URL$REPOSITORY_HREF" | jq -r '.latest_version_href // empty'
+  get_json "$PULP_URL$REPOSITORY_HREF" | jq -r '.latest_version_href // empty'
 ) || { echo "::error::$INSTALLER_NAME was uploaded, but $REPOSITORY_NAME could not be read to remove its superseded builds"; exit 1; }
 if [[ -n "$SUPERSEDED" ]]; then
   REPOSITORY_CONTENT=$(
-    content_curl -fsSL "$PULP_URL/$PULP_DOMAIN/api/v3/content/file/files/?repository_version=$SUPERSEDED&limit=1000"
+    get_json "$PULP_URL/$PULP_DOMAIN/api/v3/content/file/files/?repository_version=$SUPERSEDED&limit=1000"
   ) || { echo "::error::$INSTALLER_NAME was uploaded, but the content of $REPOSITORY_NAME could not be listed to remove its superseded builds"; exit 1; }
   mapfile -t STALE_HREFS < <(
     jq -r --arg keep "$CONTENT_HREF" --arg prefix "$INSTALLER_OS/" \

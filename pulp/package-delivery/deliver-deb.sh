@@ -297,7 +297,7 @@ if ! pulp_resource_exists "distributions/deb/apt" "$REPOSITORY_NAME"; then
   exit 1
 fi
 
-REPOSITORY_HREF=$(pulp deb repository show --name "$REPOSITORY_NAME" | jq -r '.pulp_href')
+REPOSITORY_HREF=$(pulp_repository_show deb "$REPOSITORY_NAME" | jq -r '.pulp_href') || exit 1
 
 # loaded once, read by every adopt_published_build and assert_not_in_stable
 # (parallel uploads included); adoptions happen before anything reads the local

@@ -155,7 +155,7 @@ for ARCH in noarch x86_64; do
     exit 1
   fi
 
-  REPOSITORY_HREF=$(pulp rpm repository show --name "$REPOSITORY_NAME" | jq -r '.pulp_href')
+  REPOSITORY_HREF=$(pulp_repository_show rpm "$REPOSITORY_NAME" | jq -r '.pulp_href') || exit 1
 
   # upload as unassociated (repository-less) content so creates parallelize
   # across pulp workers, then add the whole batch in one modify task
