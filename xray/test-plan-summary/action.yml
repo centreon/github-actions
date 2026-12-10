@@ -1,0 +1,38 @@
+name: "Xray Test Plan summary"
+description: "Name the Test Plan of a run after its run type, project type and major version"
+
+inputs:
+  project_type:
+    description: "Project type in the summary (e.g. OSS, MODULES, COLLECT)"
+    required: true
+  major_version:
+    description: "Major version of the product (e.g. 26.10)"
+    required: true
+  run_type:
+    description: "NIGHTLY, HOTFIX, RELEASE or COMMON (empty = deduced from the event and the branch or tag)"
+    required: false
+    default: ""
+
+outputs:
+  summary:
+    description: "Test Plan summary, e.g. RELEASE OSS 27.01"
+    value: ${{ steps.summary.outputs.summary }}
+  run_type:
+    description: "Run type used in the summary"
+    value: ${{ steps.summary.outputs.run_type }}
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+
+    - id: summary
+      name: Build the Test Plan summary
+      shell: bash
+      env:
+        PROJECT_TYPE: ${{ inputs.project_type }}
+        MAJOR_VERSION: ${{ inputs.major_version }}
+        RUN_TYPE: ${{ inputs.run_type }}
+      run: node "${{ github.action_path }}/test-plan-summary.js"

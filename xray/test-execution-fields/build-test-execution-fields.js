@@ -12,6 +12,7 @@
 //   TEST_EXECUTION_ASSIGNEE_ID (Jira account id, unset = no assignee).
 // Args: <output-file>
 const fs = require("node:fs");
+const { resolveRunType } = require("../lib/run-type");
 
 const outputFile = process.argv[2];
 if (!outputFile) {
@@ -25,18 +26,13 @@ const version = [env.MAJOR_VERSION, env.MINOR_VERSION].filter(Boolean).join(".")
 const platform = [env.NORMALIZED_OPERATING_SYSTEM, env.NORMALIZED_DATABASE_NAME].filter(Boolean).join(" + ");
 const splitList = (value) => (value || "").split(",").map((item) => item.trim()).filter(Boolean);
 
-// Run type mirrors the Test Plan naming (jira-generate-summary): scheduled runs are
-// NIGHTLY, hotfix/release branches HOTFIX/RELEASE, everything else COMMON.
-const ref = env.GITHUB_REF_NAME || "";
-// RUN_TYPE forces it, e.g. a manual run flagged as nightly.
-const runType = env.RUN_TYPE ||
-  (env.GITHUB_EVENT_NAME === "schedule"
-    ? "NIGHTLY"
-    : ref.startsWith("hotfix")
-      ? "HOTFIX"
-      : ref.startsWith("release")
-        ? "RELEASE"
-        : "COMMON");
+// Same run type as the Test Plan summary; RUN_TYPE forces it, e.g. a manual run
+// flagged as nightly.
+const runType = resolveRunType({
+  forced: env.RUN_TYPE,
+  eventName: env.GITHUB_EVENT_NAME,
+  refName: env.GITHUB_REF_NAME,
+});
 
 // Test Execution title (the run type is surfaced right after the [TYPE] tag).
 const summary = [

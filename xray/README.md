@@ -18,6 +18,7 @@ passed as inputs, from the secrets of the calling repository.
 | Action                       | What it does                                                                                             |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `xray/auth`                  | Authenticate to Xray Cloud; output `xray_token` (masked)                                                 |
+| `xray/test-plan-summary`     | Name the Test Plan of a run (`RELEASE OSS 27.01`); outputs `summary` and `run_type`                      |
 | `xray/prepare-graphql-vars`  | Build the variables of a Test Plan operation; output `graphql_vars`                                      |
 | `xray/graphql`               | Run `get-test-plan` or `create-test-plan`; output `response`                                             |
 | `xray/normalize-environment` | Map component, OS, database, browser and test types to their Xray names; outputs `xray_normalized_*`     |
@@ -39,6 +40,11 @@ Get or create the Test Plan of a run:
   with:
     client_id: ${{ secrets.XRAY_CLIENT_ID }}
     client_secret: ${{ secrets.XRAY_CLIENT_SECRET }}
+- id: summary
+  uses: centreon/github-actions/xray/test-plan-summary@xray/v1
+  with:
+    project_type: OSS
+    major_version: "27.01"
 - id: vars
   uses: centreon/github-actions/xray/prepare-graphql-vars@xray/v1
   with:
@@ -58,6 +64,11 @@ the multipart import of the two files, then `enrich-tests` on the created Test E
 
 ## Behavior worth knowing
 
+- **One run type.** `test-plan-summary` and `test-execution-fields` share
+  `lib/run-type.js`: a scheduled run is `NIGHTLY`; `hotfix*` and `release*` branches, and
+  the `testing-<cloud|onprem>-<hotfix|release>-*` tags of the testing bundles, are
+  `HOTFIX` and `RELEASE`; anything else is `COMMON`. Their `run_type`
+  input forces it.
 - **Stable Test identity.** Xray identifies an imported Test by `<classname>.<name>`.
   `merge-junit` with `classname_prefix` writes `<prefix>/<.bru file path>`, which does not
   change across Bruno versions, and names each testcase after its folder, request and
