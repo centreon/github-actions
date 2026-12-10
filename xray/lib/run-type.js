@@ -2,11 +2,11 @@
 // the Test Execution fields (test-execution-fields) so both name a run the same way.
 //
 // Scheduled runs are NIGHTLY. Otherwise the branch or tag decides: hotfix-* and
-// release-* branches, and the testing-cloud-hotfix-* and testing-cloud-release-* tags
-// cloud releases are tested from, give HOTFIX and RELEASE. Everything else is COMMON.
+// release-* branches, and the testing-<cloud|onprem>-<hotfix|release>-* tags a testing
+// bundle is built from, give HOTFIX and RELEASE. Everything else is COMMON.
 const REF_RUN_TYPES = [
-  [/^(?:testing-cloud-)?hotfix/, "HOTFIX"],
-  [/^(?:testing-cloud-)?release/, "RELEASE"],
+  [/^(?:testing-(?:cloud|onprem)-)?hotfix/, "HOTFIX"],
+  [/^(?:testing-(?:cloud|onprem)-)?release/, "RELEASE"],
 ];
 
 // forced: a run type given by the caller (e.g. a manual run flagged as nightly), used as is.

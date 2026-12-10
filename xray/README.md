@@ -66,8 +66,8 @@ the multipart import of the two files, then `enrich-tests` on the created Test E
 
 - **One run type.** `test-plan-summary` and `test-execution-fields` share
   `lib/run-type.js`: a scheduled run is `NIGHTLY`; `hotfix*` and `release*` branches, and
-  the `testing-cloud-hotfix-*` and `testing-cloud-release-*` tags cloud releases are
-  tested from, are `HOTFIX` and `RELEASE`; anything else is `COMMON`. Their `run_type`
+  the `testing-<cloud|onprem>-<hotfix|release>-*` tags of the testing bundles, are
+  `HOTFIX` and `RELEASE`; anything else is `COMMON`. Their `run_type`
   input forces it.
 - **Stable Test identity.** Xray identifies an imported Test by `<classname>.<name>`.
   `merge-junit` with `classname_prefix` writes `<prefix>/<.bru file path>`, which does not

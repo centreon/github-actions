@@ -38,15 +38,21 @@ output_of() {
   [ "$(output_of summary)" = "HOTFIX OSS 27.01" ]
 }
 
-@test "cloud release and hotfix tags get RELEASE and HOTFIX" {
+@test "testing bundle tags get RELEASE and HOTFIX, cloud and onprem" {
   summarize GITHUB_REF_NAME=testing-cloud-release-20270100-27.01-1
   [ "$(output_of summary)" = "RELEASE OSS 27.01" ]
   summarize GITHUB_REF_NAME=testing-cloud-hotfix-20270115-27.01-2
   [ "$(output_of summary)" = "HOTFIX OSS 27.01" ]
+  summarize GITHUB_REF_NAME=testing-onprem-release-20261100-26.10-1 MAJOR_VERSION=26.10
+  [ "$(output_of summary)" = "RELEASE OSS 26.10" ]
+  summarize GITHUB_REF_NAME=testing-onprem-hotfix-20261101-26.10-1 MAJOR_VERSION=26.10
+  [ "$(output_of summary)" = "HOTFIX OSS 26.10" ]
 }
 
 @test "other testing tags stay COMMON" {
   summarize GITHUB_REF_NAME=testing-cloud-develop-1
+  [ "$(output_of summary)" = "COMMON OSS 27.01" ]
+  summarize GITHUB_REF_NAME=testing-saas-release-1
   [ "$(output_of summary)" = "COMMON OSS 27.01" ]
   summarize GITHUB_REF_NAME=MON-1-release-notes
   [ "$(output_of summary)" = "COMMON OSS 27.01" ]
