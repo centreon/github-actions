@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="List hosts" package="" file="collections/hosts/list.bru" tests="1">
+    <testcase name="res.status eq 200" classname="api/latest/hosts"/>
+  </testsuite>
+</testsuites>

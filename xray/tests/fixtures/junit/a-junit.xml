@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Login with admin user" package="By Admin" file="collections/login.bru" tests="2">
+    <testcase name="res.status eq 200" classname="http://localhost:4000/api/latest/login"/>
+    <testcase name="Tests" classname="http://localhost:4000/api/latest/login"></testcase>
+  </testsuite>
+</testsuites>

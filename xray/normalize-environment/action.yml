@@ -1,0 +1,59 @@
+name: "Xray Normalize Environment"
+description: "Normalize the environment for Xray and Jira integration"
+
+inputs:
+  component_name:
+    description: "Component, as packaged (e.g. centreon-web, centreon-map); an unknown one gives UNKNOWN_COMPONENT"
+    required: false
+  operating_system:
+    description: "Distribution codename (e.g. bookworm, alma9, jammy); empty = alma9"
+    required: false
+  database_name:
+    description: "Database image and tag (e.g. mariadb:10.11, mysql:8.4); empty = mysql:8.0"
+    required: false
+  browser:
+    description: "Browser (chrome, firefox, edge); empty = chrome"
+    required: false
+  type_environment:
+    description: "Type of environment (onprem, cloud, docker); empty = onprem"
+    required: false
+  type_test_execution:
+    description: "Type of test execution (api, e2e, robotframework; any case); empty = e2e"
+    required: false
+
+outputs:
+  xray_normalized_component_name:
+    description: "Normalized component name"
+    value: ${{ steps.normalize.outputs.xray_normalized_component_name }}
+  xray_normalized_operating_system:
+    description: "Normalized operating system"
+    value: ${{ steps.normalize.outputs.xray_normalized_operating_system }}
+  xray_normalized_database_name:
+    description: "Normalized database"
+    value: ${{ steps.normalize.outputs.xray_normalized_database_name }}
+  xray_normalized_browser:
+    description: "Normalized browser"
+    value: ${{ steps.normalize.outputs.xray_normalized_browser }}
+  xray_normalized_type_environment:
+    description: "Normalized type of environment"
+    value: ${{ steps.normalize.outputs.xray_normalized_type_environment }}
+  xray_normalized_type_test_execution:
+    description: "Normalized type of test execution"
+    value: ${{ steps.normalize.outputs.xray_normalized_type_test_execution }}
+runs:
+  using: "composite"
+  steps:
+    - id: normalize
+      name: Normalize inputs
+      shell: bash
+      env:
+        COMPONENT_NAME: ${{ inputs.component_name }}
+        OPERATING_SYSTEM: ${{ inputs.operating_system }}
+        DATABASE_NAME: ${{ inputs.database_name }}
+        BROWSER: ${{ inputs.browser }}
+        TYPE_ENVIRONMENT: ${{ inputs.type_environment }}
+        TYPE_TEST_EXECUTION: ${{ inputs.type_test_execution }}
+      run: >-
+        ${{ github.action_path }}/mapping-normalize.sh
+        "$COMPONENT_NAME" "$OPERATING_SYSTEM" "$DATABASE_NAME"
+        "$BROWSER" "$TYPE_ENVIRONMENT" "$TYPE_TEST_EXECUTION"

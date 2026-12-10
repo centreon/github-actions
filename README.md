@@ -6,12 +6,13 @@ The repository is a set of **packages**: a package is a top-level directory, ver
 and released on its own, that holds one action or several actions built on the same
 code. Each package documents its actions in its own `README.md`.
 
-| Package                                    | Actions                                                                     |
-| ------------------------------------------ | --------------------------------------------------------------------------- |
-| [`pulp`](pulp/README.md)                   | `pulp/package-delivery`, `pulp/promote-to-stable`, `pulp/setup-cli`         |
-| [`download-site`](download-site/README.md) | `download-site/sources-delivery`, `download-site/publication`               |
-| [`packaging`](packaging/README.md)         | `packaging/parse-distrib`, `packaging/nfpm`, `packaging/check-descriptions` |
-| [`lint`](lint/README.md)                   | `lint/workflows`, `lint/yaml`                                               |
+| Package                                    | Actions                                                                                                                                                                                                    |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`pulp`](pulp/README.md)                   | `pulp/package-delivery`, `pulp/promote-to-stable`, `pulp/setup-cli`                                                                                                                                        |
+| [`download-site`](download-site/README.md) | `download-site/sources-delivery`, `download-site/publication`                                                                                                                                              |
+| [`packaging`](packaging/README.md)         | `packaging/parse-distrib`, `packaging/nfpm`, `packaging/check-descriptions`                                                                                                                                |
+| [`lint`](lint/README.md)                   | `lint/workflows`, `lint/yaml`                                                                                                                                                                              |
+| [`xray`](xray/README.md)                   | `xray/auth`, `xray/graphql`, `xray/prepare-graphql-vars`, `xray/normalize-environment`, `xray/provision-tests`, `xray/sync-gherkin`, `xray/enrich-tests`, `xray/merge-junit`, `xray/test-execution-fields` |
 
 ## Usage
 

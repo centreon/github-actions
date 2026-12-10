@@ -20,6 +20,7 @@
     "pulp": { "component": "pulp" },
     "download-site": { "component": "download-site" },
     "packaging": { "component": "packaging" },
-    "lint": { "component": "lint" }
+    "lint": { "component": "lint" },
+    "xray": { "component": "xray" }
   }
 }
