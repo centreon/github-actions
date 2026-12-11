@@ -26,8 +26,21 @@ setup() {
       >> "${STUB_DIR}/listing"
   done
 
+  # LEGACY_SHOW: how the reads of the legacy repository answer after the
+  # first one: "no-version" (no latest version) or "fails"
   cat > "${STUB_DIR}/bin/pulp" <<'STUB'
 #!/usr/bin/env bash
+if [[ -n "${LEGACY_SHOW:-}" && "$*" == *"repository show --name apt-standard-24.10-stable"* ]]; then
+  echo "legacy show" >> "${STUB_DIR}/calls"
+  if (($(grep -cx "legacy show" "${STUB_DIR}/calls") > 1)); then
+    if [[ "$LEGACY_SHOW" == no-version ]]; then
+      echo '{"pulp_href": "/repositories/2/", "latest_version_href": null}'
+      exit 0
+    fi
+    echo "Error: <html>502 Bad Gateway</html>" >&2
+    exit 1
+  fi
+fi
 if [[ "$*" == *"repository show"* ]]; then
   echo '{"pulp_href": "/repositories/1/", "latest_version_href": "/repositories/1/versions/5/"}'
 fi
@@ -57,6 +70,7 @@ case "$url" in
     exit 22
     ;;
   */content/deb/package_release_components/)
+    [[ " $* " == *" repository_version= "* ]] && echo "unfiltered associations" >> "${STUB_DIR}/calls"
     body='{"pulp_href": "/content/prc/1/", "results": [{"pulp_href": "/content/prc/1/", "release_component": "/content/release_components/1/"}]}'
     ;;
   */modify/)
@@ -146,4 +160,31 @@ STUB
   [ "$(grep -cx "modify" "${STUB_DIR}/calls")" -eq 1 ]
   [ "$(grep -cx "publish" "${STUB_DIR}/calls")" -eq 1 ]
   ! grep -q "^unexpected" "${STUB_DIR}/calls"
+}
+
+# a 24.x promotion with the sleeps stubbed
+promote_legacy() {
+  printf '#!/bin/sh
+' > "${STUB_DIR}/bin/sleep"
+  chmod +x "${STUB_DIR}/bin/sleep"
+  STABLE_LEGACY_SUITE=trixie STABLE_LEGACY_REPOSITORY_NAME=apt-standard-24.10-stable run "$SCRIPT"
+}
+
+@test "a legacy repository whose version cannot be read fails the mirror instead of an unfiltered lookup" {
+  export LEGACY_SHOW=no-version
+  promote_legacy
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Cannot read the latest version of apt-standard-24.10-stable"* ]]
+  ! grep -q "unfiltered associations" "${STUB_DIR}/calls"
+  ! grep -qx "modify" "${STUB_DIR}/calls"
+}
+
+@test "a legacy repository that cannot be read fails the mirror instead of reading as absent" {
+  export LEGACY_SHOW=fails
+  promote_legacy
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Cannot read repository apt-standard-24.10-stable after 4 attempts"* ]]
+  [ "$(grep -cx "legacy show" "${STUB_DIR}/calls")" -eq 5 ]
+  ! grep -q "unfiltered associations" "${STUB_DIR}/calls"
+  ! grep -qx "modify" "${STUB_DIR}/calls"
 }

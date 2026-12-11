@@ -266,6 +266,55 @@ pulp_resource_exists() {
   exit 70
 }
 
+# echo the json record of a repository; pulp-cli has no http retry, so a
+# gateway blip on this read is retried here. Fails after 4 tries: callers run
+# it in $(), so they must test its return code.
+# usage: pulp_repository_show <rpm|deb|file> <name>
+pulp_repository_show() {
+  local type=$1 name=$2 attempt out
+  for attempt in 1 2 3 4; do
+    refresh_pulp_token
+    if out=$(pulp "$type" repository show --name "$name") && jq -e '.pulp_href | strings' <<< "$out" >/dev/null 2>&1; then
+      printf '%s\n' "$out"
+      return 0
+    fi
+    if ((attempt < 4)); then
+      echo "[WARN] reading repository $name failed (attempt $attempt/4), retrying..." >&2
+      sleep $((attempt * 5))
+    fi
+  done
+  echo "::error::Cannot read repository $name after 4 attempts" >&2
+  return 1
+}
+
+# GET a json document with MANUAL retry on 5xx and network errors (curl
+# --retry would glue failed bodies to the captured one, see post_json); a 4xx
+# is an answer and fails at once. Echoes the body.
+get_json() {
+  local url=$1 attempt response code
+  for attempt in 1 2 3 4; do
+    refresh_pulp_token
+    response=$(curl -sSL --max-time 60 -H "Authorization: Bearer $PULP_TOKEN" -w $'\n%{http_code}' "$url" 2>/dev/null) || response=$'\n000'
+    code="${response##*$'\n'}"
+    case "$code" in
+      2*)
+        printf '%s\n' "${response%$'\n'*}"
+        return 0
+        ;;
+      4*)
+        echo "::error::GET $url answered HTTP $code" >&2
+        return 1
+        ;;
+    esac
+    if ((attempt < 4)); then
+      echo "[WARN] GET $url failed (attempt $attempt/4, HTTP $code), retrying..." >&2
+      sleep $((attempt * 5))
+    fi
+  done
+  echo "::error::GET $url failed after 4 attempts (HTTP $code)" >&2
+  return 1
+}
+
 # POST a json body with MANUAL retry on transient gateway failures: curl
 # --retry concatenates the bodies of failed attempts, which corrupts a
 # captured json response (a 502 html page glued before the 201 body). A 500

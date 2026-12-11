@@ -25,7 +25,7 @@ for ARCH in noarch x86_64; do
     continue
   fi
 
-  VERSION_HREF=$(pulp rpm repository show --name "$TESTING_REPOSITORY_NAME" | jq -r '.latest_version_href')
+  VERSION_HREF=$(pulp_repository_show rpm "$TESTING_REPOSITORY_NAME" | jq -r '.latest_version_href') || exit 1
 
   # paginate: the testing repository keeps every delivered version, so the
   # module listing can exceed a single page
@@ -96,7 +96,7 @@ for ARCH in noarch x86_64; do
     exit 1
   fi
 
-  STABLE_REPOSITORY_HREF=$(pulp rpm repository show --name "$STABLE_REPOSITORY_NAME" | jq -r '.pulp_href')
+  STABLE_REPOSITORY_HREF=$(pulp_repository_show rpm "$STABLE_REPOSITORY_NAME" | jq -r '.pulp_href') || exit 1
 
   # Same-domain promotion: testing and stable share their domain, so the
   # testing content hrefs (already collected above) are associated with the

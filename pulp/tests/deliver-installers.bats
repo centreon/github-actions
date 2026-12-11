@@ -14,6 +14,9 @@ setup() {
   # STALE=1: the repository already holds an older build in two os segments
   # CONTENT_STATUS: what the content host answers to an authenticated request
   # UNREADABLE: an api path that fails, as on a 5xx
+  # FLAKY: an api path that answers 502 twice before answering, after
+  # FLAKY_SKIP requests to it answered normally
+  # DENIED: an api path that answers 403
   cat > "${STUB_DIR}/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 url="${*: -1}"
@@ -32,6 +35,23 @@ if [[ -n "${UNREADABLE:-}" && "$method" == GET && "$url" == *"$UNREADABLE"* ]]; 
 fi
 status_wanted=0
 [[ " $* " == *"%{http_code}"* ]] && status_wanted=1
+# without -w, the caller asked curl to fail (-f) on an error status
+if [[ -n "${DENIED:-}" && "$method" == GET && "$url" == *"$DENIED"* ]]; then
+  [[ "$status_wanted" == 1 ]] || exit 22
+  printf '%s
+%s' '{"detail": "denied"}' 403
+  exit 0
+fi
+if [[ -n "${FLAKY:-}" && "$method" == GET && "$url" == *"$FLAKY"* ]]; then
+  echo "seen $url" >> "${STUB_DIR}/calls"
+  if (($(grep -c "^seen" "${STUB_DIR}/calls") > ${FLAKY_SKIP:-0} && $(grep -c "^flaky" "${STUB_DIR}/calls") < 2)); then
+    echo "flaky $url" >> "${STUB_DIR}/calls"
+    [[ "$status_wanted" == 1 ]] || exit 22
+    printf '%s
+%s' '<html>502 Bad Gateway</html>' 502
+    exit 0
+  fi
+fi
 answer() { # body, status: the status follows the body when the caller asked for it
   if [[ "$status_wanted" == 1 ]]; then
     printf '%s\n%s' "$1" "$2"
@@ -79,9 +99,14 @@ case "$url" in
     ;;
 esac
 STUB
+  # PULP_FAILURES: the repository read fails that many times first
   cat > "${STUB_DIR}/bin/pulp" <<'STUB'
 #!/usr/bin/env bash
 echo "pulp $*" >> "${STUB_DIR}/calls"
+if (($(grep -c "^pulp " "${STUB_DIR}/calls") <= ${PULP_FAILURES:-0})); then
+  echo "Error: <html>502 Bad Gateway</html>" >&2
+  exit 1
+fi
 echo '{"pulp_href": "/pulp/default/api/v3/repositories/file/file/1/"}'
 STUB
   chmod +x "${STUB_DIR}/bin/curl" "${STUB_DIR}/bin/pulp"
@@ -196,4 +221,47 @@ deliver() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"could not be listed to remove its superseded builds"* ]]
   [[ "$output" != *"nothing superseded to remove"* ]]
+}
+
+@test "a repository read that hits a gateway error is retried" {
+  deliver PULP_FAILURES=2
+  [ "$status" -eq 0 ]
+  [ "$(grep -c "pulp file repository show --name installers-some-module-26.10-unstable" "${STUB_DIR}/calls")" -eq 3 ]
+}
+
+@test "a repository that cannot be read before the upload fails the delivery, nothing is uploaded" {
+  deliver PULP_FAILURES=4
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Cannot read repository installers-some-module-26.10-unstable after 4 attempts"* ]]
+  ! grep -q "^POST" "${STUB_DIR}/calls"
+}
+
+@test "the created content is resolved through a gateway error after the upload" {
+  # the first request is the task poll, which tolerates errors on its own
+  deliver FLAKY=/api/v3/tasks/upload/ FLAKY_SKIP=1
+  [ "$status" -eq 0 ]
+  [ "$(grep -c "^flaky" "${STUB_DIR}/calls")" -eq 2 ]
+  grep -qx "content_href=/pulp/default/api/v3/content/file/files/new/" "${BATS_TEST_TMPDIR}/output"
+}
+
+@test "the repository is read through a gateway error after the upload" {
+  deliver STALE=1 FLAKY=/api/v3/repositories/file/file/1/
+  [ "$status" -eq 0 ]
+  [ "$(grep -c "^flaky" "${STUB_DIR}/calls")" -eq 2 ]
+  [[ "$output" == *"removing 1 superseded unit(s)"* ]]
+}
+
+@test "the content is listed through a gateway error after the upload" {
+  deliver STALE=1 FLAKY=repository_version=
+  [ "$status" -eq 0 ]
+  [ "$(grep -c "^flaky" "${STUB_DIR}/calls")" -eq 2 ]
+  [[ "$output" == *"removing 1 superseded unit(s)"* ]]
+}
+
+@test "a content listing refused after the upload is not retried" {
+  deliver STALE=1 DENIED=repository_version=
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"answered HTTP 403"* ]]
+  [[ "$output" == *"could not be listed to remove its superseded builds"* ]]
+  [ "$(grep -c "GET bearer .*repository_version=" "${STUB_DIR}/calls")" -eq 1 ]
 }

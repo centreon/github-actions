@@ -23,7 +23,7 @@ if ! pulp_resource_exists "repositories/deb/apt" "$REPOSITORY_NAME"; then
   exit 1
 fi
 
-VERSION_HREF=$(pulp deb repository show --name "$REPOSITORY_NAME" | jq -r '.latest_version_href')
+VERSION_HREF=$(pulp_repository_show deb "$REPOSITORY_NAME" | jq -r '.latest_version_href') || exit 1
 
 # fetch a published index into a file: 0=ok, 2=absent (404), 1=error
 fetch_index() {
@@ -134,14 +134,20 @@ if ! pulp_resource_exists "repositories/deb/apt" "$STABLE_REPOSITORY_NAME"; then
   echo "::error::Stable repository $STABLE_REPOSITORY_NAME does not exist. Pulp repositories are provisioned centrally by delivery-tooling create-repos; run create-repos before promoting."
   exit 1
 fi
-STABLE_REPOSITORY_HREF=$(pulp deb repository show --name "$STABLE_REPOSITORY_NAME" | jq -r '.pulp_href')
+STABLE_REPOSITORY_HREF=$(pulp_repository_show deb "$STABLE_REPOSITORY_NAME" | jq -r '.pulp_href') || exit 1
 
 # emit the release component a package is associated with in the latest version
 # of the legacy repository: empty if none, error if ambiguous or unreadable
 legacy_release_component() {
   local package_href=$1 latest rcs
   refresh_pulp_token
-  latest=$(pulp deb repository show --name "$STABLE_LEGACY_REPOSITORY_NAME" | jq -r '.latest_version_href')
+  # set -e is off here (the caller tests our code): an unread version must not
+  # run the association query unfiltered
+  latest=$(pulp_repository_show deb "$STABLE_LEGACY_REPOSITORY_NAME" | jq -r '.latest_version_href // empty') || return 1
+  if [[ -z "$latest" ]]; then
+    echo "::error::Cannot read the latest version of $STABLE_LEGACY_REPOSITORY_NAME" >&2
+    return 1
+  fi
   if ! rcs=$(
     curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -H "Authorization: Bearer $PULP_TOKEN" -G \
       --data-urlencode "package=$package_href" \
@@ -172,7 +178,7 @@ ensure_legacy_suite_associations() {
     return 1
   fi
   local legacy_repo_href legacy_rc ref ref_sha ref_href ref_file legacy_attempt task_href rc
-  legacy_repo_href=$(pulp deb repository show --name "$STABLE_LEGACY_REPOSITORY_NAME" | jq -r '.pulp_href')
+  legacy_repo_href=$(pulp_repository_show deb "$STABLE_LEGACY_REPOSITORY_NAME" | jq -r '.pulp_href') || return 1
   # listing release components is admin-only: deduce the legacy suite's one from
   # the reference package's association in the legacy repository (a deb build
   # targets a single distribution), legacy-uploading it there first if needed
@@ -420,7 +426,7 @@ if ((${#BATCH_PACKAGES[@]} > 0)); then
   fi
   if [[ $(echo "$STABLE_RC_SET" | grep -c .) -ne 1 ]]; then
     refresh_pulp_token
-    STABLE_LATEST=$(pulp deb repository show --name "$STABLE_REPOSITORY_NAME" | jq -r '.latest_version_href')
+    STABLE_LATEST=$(pulp_repository_show deb "$STABLE_REPOSITORY_NAME" | jq -r '.latest_version_href') || exit 1
     # this listing is refused (403) to non-admin identities: a failure must
     # not abort, the interrupted-promotion recovery below handles it
     STABLE_RC_SET=$(
