@@ -22,6 +22,6 @@
     "packaging": { "component": "packaging" },
     "lint": { "component": "lint" },
     "xray": { "component": "xray" },
-    "cypress": { "component": "cypress" }
+    "cypress-e2e": { "component": "cypress-e2e" }
   }
 }

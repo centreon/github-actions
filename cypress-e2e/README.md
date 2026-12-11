@@ -1,21 +1,21 @@
-# cypress
+# cypress-e2e
 
 Actions to run the Cypress e2e suites of the Centreon repositories, one feature per
 matrix job, with the same results layout everywhere.
 
 ```yaml
-- uses: centreon/github-actions/cypress/run@cypress/v1
+- uses: centreon/github-actions/cypress-e2e/run@cypress-e2e/v1
 ```
 
 ## Actions
 
-| Action        | What it does                                                                                               |
-| ------------- | ---------------------------------------------------------------------------------------------------------- |
-| `cypress/run` | Run one feature under a timeout, collect its retries and reports, upload results, reports and Xray reports |
+| Action            | What it does                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `cypress-e2e/run` | Run one feature under a timeout, collect its retries and reports, upload results, reports and Xray reports |
 
 The inputs and their defaults are documented in each `action.yml`.
 
-## `cypress/run`
+## `cypress-e2e/run`
 
 The calling job prepares the suite first: checkout, Node and pnpm, the dependencies, the
 Cypress binary (`pulp/cypress-binary`), the registry login and the images the tests
@@ -31,7 +31,7 @@ The `CYPRESS_*` variables the tests read (images, stability, ...) are set by the
 in the `env` of the step:
 
 ```yaml
-- uses: centreon/github-actions/cypress/run@cypress/v1
+- uses: centreon/github-actions/cypress-e2e/run@cypress-e2e/v1
   with:
     working_directory: centreon/tests/e2e
     feature: ${{ matrix.feature }}
