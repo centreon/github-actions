@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/centreon/github-actions/compare/pulp/v1.2.1...pulp/v1.2.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **pulp:** retry the remaining repository reads ([#30](https://github.com/centreon/github-actions/issues/30)) ([851bef4](https://github.com/centreon/github-actions/commit/851bef446bcc175869656b08579cc2dd884c4872))
+
 ## [1.2.1](https://github.com/centreon/github-actions/compare/pulp/v1.2.0...pulp/v1.2.1) (2026-12-09)
 
 
