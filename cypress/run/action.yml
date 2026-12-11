@@ -1,0 +1,82 @@
+name: "Cypress run"
+description: "Run one feature of a Cypress e2e suite, then upload its results, reports and Xray reports"
+
+inputs:
+  working_directory:
+    description: "Directory of the e2e suite, holding its package.json and its cypress:run script"
+    required: true
+  feature:
+    description: "Feature to run, as listed by the spec detection: its path under features/, without .feature"
+    required: true
+  artifact_prefix:
+    description: "Prefix of the artifact names: <prefix>-test-results-<feature>, <prefix>-test-reports-<feature>, <prefix>-xray-reports-<feature>"
+    required: true
+  browser:
+    description: "Browser passed to cypress run --browser"
+    required: false
+    default: "electron"
+  test_tags:
+    description: "Cucumber tag expression (empty = the default of the suite's cypress:run script)"
+    required: false
+    default: ""
+  timeout_minutes:
+    description: "Minutes after which Cypress is stopped; the results are uploaded anyway"
+    required: false
+    default: "30"
+
+outputs:
+  feature_slug:
+    description: "Feature path with / replaced by -, as used in the artifact names"
+    value: ${{ steps.feature.outputs.slug }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Name the feature
+      id: feature
+      shell: bash
+      env:
+        FEATURE: ${{ inputs.feature }}
+      run: echo "slug=${FEATURE//\//-}" >> "$GITHUB_OUTPUT"
+
+    - name: Cypress end-to-end testing
+      shell: bash
+      env:
+        WORKING_DIRECTORY: ${{ inputs.working_directory }}
+        SPEC: features/**/${{ inputs.feature }}.feature
+        BROWSER: ${{ inputs.browser }}
+        TEST_TAGS: ${{ inputs.test_tags }}
+        TIMEOUT_MINUTES: ${{ inputs.timeout_minutes }}
+      run: ${{ github.action_path }}/run.sh
+
+    - name: Collect the results
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        WORKING_DIRECTORY: ${{ inputs.working_directory }}
+        FEATURE_SLUG: ${{ steps.feature.outputs.slug }}
+      run: ${{ github.action_path }}/collect-results.sh
+
+    - name: Upload test results
+      if: ${{ failure() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact_prefix }}-test-results-${{ steps.feature.outputs.slug }}
+        path: ${{ inputs.working_directory }}/results/
+        retention-days: 1
+
+    - name: Upload test reports
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact_prefix }}-test-reports-${{ steps.feature.outputs.slug }}
+        path: ${{ inputs.working_directory }}/results/reports/*.json
+        retention-days: 1
+
+    - name: Upload xray reports
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact_prefix }}-xray-reports-${{ steps.feature.outputs.slug }}
+        path: ${{ inputs.working_directory }}/results/cucumber-logs/*.json
+        retention-days: 1

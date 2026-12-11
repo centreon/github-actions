@@ -13,6 +13,7 @@ code. Each package documents its actions in its own `README.md`.
 | [`packaging`](packaging/README.md)         | `packaging/parse-distrib`, `packaging/nfpm`, `packaging/check-descriptions`                                                                                                                                |
 | [`lint`](lint/README.md)                   | `lint/workflows`, `lint/yaml`                                                                                                                                                                              |
 | [`xray`](xray/README.md)                   | `xray/auth`, `xray/graphql`, `xray/prepare-graphql-vars`, `xray/normalize-environment`, `xray/provision-tests`, `xray/sync-gherkin`, `xray/enrich-tests`, `xray/merge-junit`, `xray/test-execution-fields` |
+| [`cypress`](cypress/README.md)             | `cypress/run`                                                                                                                                                                                              |
 
 ## Usage
 

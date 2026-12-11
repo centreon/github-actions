@@ -21,6 +21,7 @@
     "download-site": { "component": "download-site" },
     "packaging": { "component": "packaging" },
     "lint": { "component": "lint" },
-    "xray": { "component": "xray" }
+    "xray": { "component": "xray" },
+    "cypress": { "component": "cypress" }
   }
 }
