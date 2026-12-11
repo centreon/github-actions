@@ -1,0 +1,137 @@
+name: "Cypress e2e test list"
+description: "List the features of an e2e suite to run: every feature matching the tags, or an AI selection from the files a pull request changes"
+
+inputs:
+  module_name:
+    description: "Directory of the module, holding the feature directory"
+    required: true
+  feature_directory:
+    description: "Directory of the Gherkin feature files, relative to module_name"
+    required: true
+  tags:
+    description: "Cucumber tag expression the features must match"
+    required: false
+    default: "not @ignore"
+  use_ai:
+    description: "Select the features from the changed files with AI inference, on pull requests ('true' or 'false')"
+    required: false
+    default: "false"
+  github_token:
+    description: "Token for the changed files and, with use_ai, for GitHub Models"
+    required: false
+    default: ${{ github.token }}
+  prompt_file:
+    description: "Prompt of the AI selection (empty = the prompt of this action)"
+    required: false
+    default: ""
+  model_primary:
+    description: "Primary AI model"
+    required: false
+    default: "openai/gpt-4o"
+  model_fallback:
+    description: "AI model used when the primary one fails"
+    required: false
+    default: "openai/gpt-4o-mini"
+  max_tokens:
+    description: "Maximum tokens of an AI inference call"
+    required: false
+    default: "1000"
+
+outputs:
+  specs:
+    description: "JSON array of the features to run, paths under feature_directory without .feature"
+    value: ${{ steps.final.outputs.specs }}
+  has_features:
+    description: "'true' when specs is not empty"
+    value: ${{ steps.final.outputs.has_features }}
+  decision:
+    description: "AI when the AI selection is used, FULL otherwise"
+    value: ${{ steps.final.outputs.decision }}
+  tags:
+    description: "Tag expression in the cucumber-js syntax (~ for not, && for and)"
+    value: ${{ steps.features.outputs.tags }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Get changed files
+      id: changed
+      if: ${{ github.event_name == 'pull_request' && inputs.use_ai == 'true' }}
+      uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
+      with:
+        token: ${{ inputs.github_token }}
+        use_rest_api: "true"
+        files: |
+          ${{ inputs.module_name }}/**
+        files_ignore: |
+          **/*.snap.png
+
+    - name: Normalize changed files
+      id: changes
+      if: ${{ github.event_name == 'pull_request' && inputs.use_ai == 'true' }}
+      shell: bash
+      env:
+        ALL_CHANGED_FILES: ${{ steps.changed.outputs.all_changed_files }}
+      run: ${{ github.action_path }}/changed-files.sh
+
+    - name: Install cucumber
+      shell: bash
+      run: |
+        sudo apt-get -qq update
+        sudo apt-get install -qqy cucumber jq
+
+    - name: List features
+      id: features
+      shell: bash
+      env:
+        MODULE_NAME: ${{ inputs.module_name }}
+        FEATURE_DIRECTORY: ${{ inputs.feature_directory }}
+        TAGS_INPUT: ${{ inputs.tags }}
+      run: ${{ github.action_path }}/list-features.sh
+
+    - name: Infer features (primary model)
+      id: ai_primary
+      if: ${{ steps.changes.outputs.changed == 'true' }}
+      continue-on-error: true
+      uses: actions/ai-inference@334892bb203895caaed82ec52d23c1ed9385151e # v2.0.4
+      with:
+        model: ${{ inputs.model_primary }}
+        prompt-file: ${{ inputs.prompt_file || format('{0}/select-features.prompt.yml', github.action_path) }}
+        input: |
+          changed_files: ${{ steps.changes.outputs.changed_files_json }}
+          available_features: ${{ steps.features.outputs.features_json }}
+        max-tokens: ${{ inputs.max_tokens }}
+        token: ${{ inputs.github_token }}
+
+    - name: Warn about the fallback model
+      if: ${{ steps.changes.outputs.changed == 'true' && steps.ai_primary.outcome == 'failure' }}
+      shell: bash
+      env:
+        MODEL_FALLBACK: ${{ inputs.model_fallback }}
+      run: |
+        echo "::warning::AI primary model inference failed. Falling back to secondary model: ${MODEL_FALLBACK}."
+
+    - name: Infer features (fallback model)
+      id: ai_fallback
+      if: ${{ steps.changes.outputs.changed == 'true' && steps.ai_primary.outcome == 'failure' }}
+      continue-on-error: true
+      uses: actions/ai-inference@334892bb203895caaed82ec52d23c1ed9385151e # v2.0.4
+      with:
+        model: ${{ inputs.model_fallback }}
+        prompt-file: ${{ inputs.prompt_file || format('{0}/select-features.prompt.yml', github.action_path) }}
+        input: |
+          changed_files: ${{ steps.changes.outputs.changed_files_json }}
+          available_features: ${{ steps.features.outputs.features_json }}
+        max-tokens: ${{ inputs.max_tokens }}
+        token: ${{ inputs.github_token }}
+
+    - name: Select the specs
+      id: final
+      shell: bash
+      env:
+        MODULE_NAME: ${{ inputs.module_name }}
+        FEATURE_DIRECTORY: ${{ inputs.feature_directory }}
+        FEATURES_JSON: ${{ steps.features.outputs.features_json }}
+        AI_PRIMARY_RESPONSE: ${{ steps.ai_primary.outputs.response }}
+        AI_FALLBACK_RESPONSE: ${{ steps.ai_fallback.outputs.response }}
+      run: ${{ github.action_path }}/select-specs.sh
