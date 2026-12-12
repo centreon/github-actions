@@ -59,6 +59,11 @@ deliver-pulp:
   the testing repository.
 - A testing delivery of a package version already published in stable is refused: bump
   the version.
+- `republish_to_stable: "true"` with `stability: testing` delivers straight to the
+  stable repository, to add packages missing from an already released version. It
+  needs a ref allowed to write to stable (a tag), still refuses a version already
+  published in stable, and does not feed the 24.04 and 24.10 legacy stable
+  repositories.
 - `delivery_type: feature` delivers rpm packages to the repositories of the ticket
   found in the branch name (`MON-12345-...`). When they do not exist yet,
   `centreon_technique_pat` is needed to request their creation. deb feature deliveries
