@@ -95,7 +95,7 @@ echo "  HTTP/1.1 ${status} Something" >&2
 [[ "$status" == 200 ]] || exit 8
 STUB
 
-  chmod +x "${BIN}"/*
+  chmod +x "${BIN}/sleep" "${BIN}/serve" "${BIN}/curl" "${BIN}/wget.stub"
 }
 
 fetch_file() {
