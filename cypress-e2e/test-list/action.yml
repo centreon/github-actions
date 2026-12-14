@@ -129,8 +129,6 @@ runs:
       id: final
       shell: bash
       env:
-        MODULE_NAME: ${{ inputs.module_name }}
-        FEATURE_DIRECTORY: ${{ inputs.feature_directory }}
         FEATURES_JSON: ${{ steps.features.outputs.features_json }}
         AI_PRIMARY_RESPONSE: ${{ steps.ai_primary.outputs.response }}
         AI_FALLBACK_RESPONSE: ${{ steps.ai_fallback.outputs.response }}

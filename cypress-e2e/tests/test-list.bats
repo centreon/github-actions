@@ -40,8 +40,7 @@ list_features() {
 
 select_specs() {
   cd "$WORK"
-  env -i PATH="$PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" MODULE_NAME=centreon \
-    FEATURE_DIRECTORY=tests/e2e/features "$@" "${DIR}/select-specs.sh"
+  env -i PATH="$PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" "$@" "${DIR}/select-specs.sh"
 }
 
 @test "lists the features once each, without the directory and the extension" {
@@ -102,23 +101,34 @@ json" ]
   [ "$(multiline_output_of specs)" = "[]" ]
 }
 
-@test "uses the primary AI answer when it names existing features" {
+@test "uses the primary AI answer in the form of the list, once each" {
   run select_specs FEATURES_JSON='["Hosts/01-create","Login/01-login"]' \
-    AI_PRIMARY_RESPONSE='["Login/01-login.feature"]'
+    AI_PRIMARY_RESPONSE='["/Login/01-login.feature","Login/01-login","Hosts/01-create.feature"]'
   [ "$status" -eq 0 ]
   [ "$(output_of decision)" = "AI" ]
-  [ "$(multiline_output_of specs)" = '["Login/01-login.feature"]' ]
+  [ "$(multiline_output_of specs)" = '["Login/01-login","Hosts/01-create"]' ]
+}
+
+@test "leaves out the features the tags excluded or that do not exist" {
+  run select_specs FEATURES_JSON='["Hosts/01-create","Login/01-login"]' \
+    AI_PRIMARY_RESPONSE='["Login/01-login","Hosts/02-ignored","Missing/01-nothing"]'
+  [ "$status" -eq 0 ]
+  [ "$(output_of decision)" = "AI" ]
+  [ "$(multiline_output_of specs)" = '["Login/01-login"]' ]
+  [[ "$output" == *"left out: Hosts/02-ignored, Missing/01-nothing"* ]]
 }
 
 @test "falls back to the second AI answer, then to every feature" {
   run select_specs FEATURES_JSON='["Hosts/01-create","Login/01-login"]' \
     AI_PRIMARY_RESPONSE='["Missing/01-nothing"]' AI_FALLBACK_RESPONSE='["/Hosts/01-create"]'
   [ "$(output_of decision)" = "AI" ]
-  [ "$(multiline_output_of specs)" = '["/Hosts/01-create"]' ]
+  [ "$(multiline_output_of specs)" = '["Hosts/01-create"]' ]
 
   : > "$GITHUB_OUTPUT"
   run select_specs FEATURES_JSON='["Hosts/01-create","Login/01-login"]' \
     AI_PRIMARY_RESPONSE='not json' AI_FALLBACK_RESPONSE='[]'
   [ "$(output_of decision)" = "FULL" ]
-  [[ "$output" == *"AI answer is not a non-empty JSON array of strings."* ]]
+  [ "$(multiline_output_of specs)" = '["Hosts/01-create","Login/01-login"]' ]
+  [[ "$output" == *"AI answer is not a JSON array of strings."* ]]
+  [[ "$output" == *"AI answer names none of the listed features."* ]]
 }
