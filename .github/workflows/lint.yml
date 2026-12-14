@@ -166,6 +166,24 @@ jobs:
         run: |
           [[ "$PACKAGE_DISTRIB_NAME" == "el9" && "$DISTRIB_FAMILY_MAJOR" == "el9" ]]
 
+      # the job has no OIDC token: the action gives up without failing the step
+      - name: Smoke test pulp/ci-binary in a container
+        id: ci-binary-smoke
+        uses: $/pulp/ci-binary
+        with:
+          path: smoke-test/1.0.0/noarch/smoke-test.tar.gz
+          checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+          destination: ci-binary-smoke/smoke-test.tar.gz
+          pulp_content_url: https://pulp.invalid
+          audience: unused
+
+      - name: Check the smoke-tested outputs
+        env:
+          SOURCE: ${{ steps.ci-binary-smoke.outputs.source }}
+          FILE: ${{ steps.ci-binary-smoke.outputs.file }}
+        run: |
+          [[ "$SOURCE" == "none" && -z "$FILE" && ! -e ci-binary-smoke ]]
+
       - name: Install nfpm
         run: |
           if command -v apt-get > /dev/null; then
