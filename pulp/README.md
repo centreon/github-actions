@@ -9,6 +9,7 @@ Delivery of rpm and deb packages, and of standalone files, to the Pulp repositor
 | `pulp/promote-to-stable`   | Promote the testing packages of a module to the stable repository                             |
 | `pulp/setup-cli`           | Install pulp-cli and authenticate with a GitHub OIDC token                                    |
 | `pulp/cypress-binary`      | Install the Cypress binary of a test job from Pulp, or from the publisher as a fallback       |
+| `pulp/ci-binary`           | Download a verified file of the ci-binaries repository; the caller falls back when it cannot  |
 
 `lib/` holds their shared scripts (repository layout, REST api, manifest, post-delivery
 checks) and `tests/` their bats tests; neither is an action. The inputs and outputs of
@@ -152,3 +153,39 @@ e2e-test:
   only published in Pulp the next night. The `source` output tells which one was used.
 - The action ends with `cypress verify`, retried when it fails: it times out now and then
   on a slow runner.
+
+## CI binary
+
+```yaml
+build:
+  runs-on: ubuntu-26.04
+  permissions:
+    contents: read
+    id-token: write
+  steps:
+    - id: maven
+      uses: centreon/github-actions/pulp/ci-binary@pulp/v1
+      with:
+        path: maven/3.9.16/noarch/apache-maven-3.9.16-bin.tar.gz
+        checksum: sha512:${{ env.MAVEN_SHA512 }}
+        destination: ${{ runner.temp }}/maven/apache-maven-3.9.16-bin.tar.gz
+        pulp_content_url: ${{ vars.PULP_CONTENT_URL }}
+        audience: ${{ vars.PULP_OIDC_AUDIENCE }}
+
+    - if: steps.maven.outputs.source != 'pulp'
+      run: echo "download it from its publisher, and verify the same checksum"
+```
+
+- `path` is `<tool>/<x.y.z>/<platform>/<file>` in the `installers-internal/ci-binaries`
+  file repository, read with the OIDC token of the job. delivery-tooling publishes the
+  files.
+- `checksum` (`sha256:<hex>` or `sha512:<hex>`) comes from the calling repository: Pulp
+  is not a source of trust. The file is written to `destination` only once verified.
+- Whenever the file cannot be served (a pull request from a fork has no token, a
+  version not published yet, Pulp down, a wrong checksum), the step logs a warning and
+  succeeds with `source=none`: the caller falls back to its own download.
+  `fail_on_error: "true"` fails the step instead. A malformed input always fails it.
+- Runs in minimal containers: bash, sed and coreutils, with curl or wget; no jq. The
+  token is never sent to the storage Pulp redirects to.
+- The action only reads the content url, so it also runs on a GitHub-hosted runner. The
+  calling repository needs a download rule in the Pulp configuration.

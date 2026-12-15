@@ -1,0 +1,45 @@
+name: "Pulp ci-binary"
+description: "Download a file of the installers-internal/ci-binaries repository from Pulp and verify its checksum; the caller falls back to its own download when it cannot"
+inputs:
+  path:
+    description: "Path of the file in the repository: <tool>/<x.y.z>/<platform>/<file>"
+    required: true
+  checksum:
+    description: "Expected checksum of the file, sha256:<hex> or sha512:<hex>, from the calling repository (Pulp is not a source of trust)"
+    required: true
+  destination:
+    description: "File to write, absolute or relative to the working directory; its directory is created"
+    required: true
+  pulp_content_url:
+    description: "The pulp content url (empty: nothing is downloaded, source is none)"
+    required: true
+  audience:
+    description: "OIDC audience, must match the pulp server GITHUB_OIDC.audience (empty: nothing is downloaded, source is none)"
+    required: true
+  fail_on_error:
+    description: "Fail the step when the file cannot be downloaded or verified, instead of setting source to none"
+    required: false
+    default: "false"
+outputs:
+  source:
+    description: "pulp when the verified file was written to destination, none otherwise"
+    value: ${{ steps.fetch.outputs.source }}
+  file:
+    description: "Absolute path of the written file, empty when source is none"
+    value: ${{ steps.fetch.outputs.file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Download the file from Pulp
+      id: fetch
+      shell: bash
+      env:
+        CI_BINARY_PATH: ${{ inputs.path }}
+        CHECKSUM: ${{ inputs.checksum }}
+        DESTINATION: ${{ inputs.destination }}
+        PULP_CONTENT_URL: ${{ inputs.pulp_content_url }}
+        AUDIENCE: ${{ inputs.audience }}
+        FAIL_ON_ERROR: ${{ inputs.fail_on_error }}
+      # the variable, not the context: only the variable is right in a container job
+      run: '"${GITHUB_ACTION_PATH}/fetch.sh"'
