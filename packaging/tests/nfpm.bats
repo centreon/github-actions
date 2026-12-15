@@ -15,7 +15,7 @@ setup() {
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ "\$1" == "--version" ]]; then
-  echo "GitVersion:    \${NFPM_VERSION:-2.43.4}"
+  echo "GitVersion:    \${NFPM_VERSION:-2.49.2}"
   exit 0
 fi
 while ((\$# > 0)); do
@@ -237,7 +237,7 @@ refute() {
 }
 
 @test "the signing key is removed when the build fails" {
-  printf '#!/bin/sh\n[ "$1" = "--version" ] && echo "GitVersion: 2.43.4" && exit 0\necho "$RPM_SIGNING_KEY_FILE" > "%s/key-path"\nexit 3\n' "$CALLS" > "${BIN}/nfpm"
+  printf '#!/bin/sh\n[ "$1" = "--version" ] && echo "GitVersion: 2.49.2" && exit 0\necho "$RPM_SIGNING_KEY_FILE" > "%s/key-path"\nexit 3\n' "$CALLS" > "${BIN}/nfpm"
   package el9
   [ "$status" -eq 3 ]
   [ ! -e "$(cat "${CALLS}/key-path")" ]
