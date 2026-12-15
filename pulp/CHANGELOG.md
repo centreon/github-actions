@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/centreon/github-actions/compare/pulp/v1.2.2...pulp/v1.3.0) (2026-12-15)
+
+
+### Features
+
+* **pulp:** add the ci-binary action ([#35](https://github.com/centreon/github-actions/issues/35)) ([bec1eaf](https://github.com/centreon/github-actions/commit/bec1eafe7102ddfd9cb4982ec1d9815a45d7410b))
+
 ## [1.2.2](https://github.com/centreon/github-actions/compare/pulp/v1.2.1...pulp/v1.2.2) (2026-12-11)
 
 
