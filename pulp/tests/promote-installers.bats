@@ -154,7 +154,7 @@ lookups() {
   [ "$(grep -c "^pulp " "${STUB_DIR}/calls")" -eq 2 ]
 }
 
-@test "every read of the pulp api has a timeout" {
+@test "the content reads have a timeout" {
   promote
   [ "$status" -eq 0 ]
   ! grep -q "^GET [a-z]* no-timeout .*/content/file/files/" "${STUB_DIR}/calls"
