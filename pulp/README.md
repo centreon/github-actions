@@ -2,14 +2,15 @@
 
 Delivery of rpm and deb packages, and of standalone files, to the Pulp repositories.
 
-| Action                     | Purpose                                                                                       |
-| -------------------------- | --------------------------------------------------------------------------------------------- |
-| `pulp/package-delivery`    | Deliver rpm/deb packages from the actions cache to an unstable, testing or feature repository |
-| `pulp/installers-delivery` | Deliver a standalone file (an installer, a package downloaded by url) to a file repository    |
-| `pulp/promote-to-stable`   | Promote the testing packages of a module to the stable repository                             |
-| `pulp/setup-cli`           | Install pulp-cli and authenticate with a GitHub OIDC token                                    |
-| `pulp/cypress-binary`      | Install the Cypress binary of a test job from Pulp, or from the publisher as a fallback       |
-| `pulp/ci-binary`           | Download a verified file of the ci-binaries repository; the caller falls back when it cannot  |
+| Action                      | Purpose                                                                                       |
+| --------------------------- | --------------------------------------------------------------------------------------------- |
+| `pulp/package-delivery`     | Deliver rpm/deb packages from the actions cache to an unstable, testing or feature repository |
+| `pulp/installers-delivery`  | Deliver a standalone file (an installer, a package downloaded by url) to a file repository    |
+| `pulp/installers-promotion` | Promote a standalone file from its testing file repository to stable                          |
+| `pulp/promote-to-stable`    | Promote the testing packages of a module to the stable repository                             |
+| `pulp/setup-cli`            | Install pulp-cli and authenticate with a GitHub OIDC token                                    |
+| `pulp/cypress-binary`       | Install the Cypress binary of a test job from Pulp, or from the publisher as a fallback       |
+| `pulp/ci-binary`            | Download a verified file of the ci-binaries repository; the caller falls back when it cannot  |
 
 `lib/` holds their shared scripts (repository layout, REST api, manifest, post-delivery
 checks) and `tests/` their bats tests; neither is an action. The inputs and outputs of
@@ -101,6 +102,37 @@ deliver-installer:
 - Delivering the same file again reuses the content unit Pulp already holds.
 - The action ends by fetching the file from its served url with the OIDC token, and
   fails if it is not served.
+
+## Installers promotion
+
+```yaml
+promote-installer:
+  runs-on: centreon-ubuntu-26.04-small
+  permissions:
+    contents: read
+    id-token: write
+  steps:
+    - uses: centreon/github-actions/pulp/installers-promotion@pulp/v1
+      with:
+        module_name: monitoring-agent
+        major_version: "26.10"
+        release_type: release
+        installer_name: centreon-monitoring-agent-26.10.3.exe
+        pulp_url: ${{ vars.PULP_API_URL }}
+        pulp_content_url: ${{ vars.PULP_CONTENT_URL }}
+        audience: ${{ vars.PULP_OIDC_AUDIENCE }}
+```
+
+- Adds the unit `<installer_os>/<installer_name>` of the latest version of
+  `installers-<module_name>-<major_version>-testing-<release_type>` to
+  `installers-<module_name>-<major_version>-stable`: the same unit, no bytes moved.
+- `release_type` (`release` or `hotfix`) is required to find the testing repository.
+- The reads are retried on a 5xx or a timeout. A file absent from the testing
+  repository and a lookup that cannot be answered are distinct errors; neither writes
+  to stable.
+- A promotion can be run again: adding a unit already in stable changes nothing.
+- The action ends by fetching the file from its stable url, and fails if it is not
+  served.
 
 ## Promotion
 

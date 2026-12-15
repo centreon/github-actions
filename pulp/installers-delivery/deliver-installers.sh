@@ -91,14 +91,16 @@ REPOSITORY_HREF=$(pulp_repository_show file "$REPOSITORY_NAME" | jq -r '.pulp_hr
 }
 
 # content identity is (sha256, relative_path): an identical re-delivery resolves to the
-# unit that is already there, so a re-run is a no-op rather than a duplicate
-EXISTING_HREF=$(
-  content_curl -fsSL -G \
-    --data-urlencode "sha256=$INSTALLER_SHA256" \
-    --data-urlencode "relative_path=$RELATIVE_PATH" \
-    "$PULP_URL/$PULP_DOMAIN/api/v3/content/file/files/" 2>/dev/null |
-    jq -r '.results[0].pulp_href // empty'
-) || EXISTING_HREF=""
+# unit that is already there, so a re-run is a no-op rather than a duplicate. The lookup
+# is retried on a 5xx or a timeout; when it still fails, the upload below resolves the unit
+RELATIVE_PATH_QUERY=$(jq -rn --arg v "$RELATIVE_PATH" '$v|@uri')
+EXISTING_LIST=$(
+  get_json "$PULP_URL/$PULP_DOMAIN/api/v3/content/file/files/?sha256=$INSTALLER_SHA256&relative_path=$RELATIVE_PATH_QUERY"
+) || {
+  echo "::warning::could not look up an existing unit of $INSTALLER_NAME, uploading it"
+  EXISTING_LIST='{}'
+}
+EXISTING_HREF=$(jq -r '.results[0].pulp_href // empty' <<< "$EXISTING_LIST" 2>/dev/null) || EXISTING_HREF=""
 
 if [[ -n "$EXISTING_HREF" ]]; then
   echo "[INFO] content unit already exists ($EXISTING_HREF), adding it to $REPOSITORY_NAME"
