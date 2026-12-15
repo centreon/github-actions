@@ -145,8 +145,8 @@ jobs:
     container:
       image: ${{ matrix.image }}
     env:
-      NFPM_VERSION: "2.43.4"
-      NFPM_SHA256: cafb544650cb0305d1b164fc0ab261eb77a81af324e18011282d326b326d20fb
+      NFPM_VERSION: "2.49.2"
+      NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
     steps:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
