@@ -207,3 +207,133 @@ STUB
   [ "$(wc -l < "${STUB_DIR}/curl_calls")" -eq 1 ]
   [ ! -e "${STUB_DIR}/sleeps" ]
 }
+
+# rest <function call> <status...> : each curl consumes the first status of the
+# sequence (000 is a timeout) and logs its arguments; the sleeps are recorded
+rest() {
+  local call=$1 bin="${STUB_DIR}/rest-bin"
+  shift
+  mkdir -p "$bin"
+  printf '%s\n' "$@" > "${STUB_DIR}/statuses"
+  echo '{"add_content_units": []}' > "${STUB_DIR}/body.json"
+  cat > "${bin}/curl" <<'STUB'
+#!/usr/bin/env bash
+args="$*"
+echo "curl ${args//$'\n'/ }" >> "${STUB_DIR}/curl_calls" # one line per call: -w holds a newline
+status=$(head -n 1 "${STUB_DIR}/statuses")
+sed -i 1d "${STUB_DIR}/statuses"
+case "$status" in
+  000) exit 28 ;;
+  200) printf '%s\n%s' '{"count": 1}' "$status" ;;
+  202) printf '%s\n%s' '{"task": "/pulp/default/api/v3/tasks/1/"}' "$status" ;;
+  *) printf '%s\n%s' "<html>$status</html>" "$status" ;;
+esac
+STUB
+  printf '#!/bin/sh\necho "$1" >> "%s"\n' "${STUB_DIR}/sleeps" > "${bin}/sleep"
+  chmod +x "${bin}/curl" "${bin}/sleep"
+  run env PATH="${bin}:${PATH}" STUB_DIR="$STUB_DIR" PULP_URL=https://pulp.invalid \
+    PULP_TOKEN=placeholder PULP_TOKEN_ISSUED_AT="$(date +%s)" \
+    bash -c 'source "$1"; '"$call" _ "${BATS_TEST_DIRNAME}/../lib/api.sh"
+}
+
+@test "an existence check that times out is retried, with bounded requests" {
+  rest 'pulp_resource_exists repositories/deb/apt apt-stable' 000 000 200
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "${STUB_DIR}/curl_calls")" -eq 3 ]
+  [ "$(tr '\n' ' ' < "${STUB_DIR}/sleeps")" = "5 10 " ]
+  [ "$(grep -c -- "--connect-timeout 10 --max-time 60 " "${STUB_DIR}/curl_calls")" -eq 3 ]
+}
+
+@test "an existence check that keeps timing out aborts" {
+  rest 'pulp_resource_exists repositories/deb/apt apt-stable' 000 000 000 000
+  [ "$status" -eq 70 ]
+  [[ "$output" == *"refusing to guess"* ]]
+}
+
+@test "a modify that times out is posted again, with bounded requests" {
+  rest 'start_modify_task https://pulp.invalid/modify/ "$STUB_DIR/body.json"' 000 202
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = /pulp/default/api/v3/tasks/1/ ]
+  [ "$(grep -c -- "-X POST" "${STUB_DIR}/curl_calls")" -eq 2 ]
+  [ "$(grep -c -- "--connect-timeout 10 --max-time 60 " "${STUB_DIR}/curl_calls")" -eq 2 ]
+  [ "$(tr '\n' ' ' < "${STUB_DIR}/sleeps")" = "5 " ]
+}
+
+@test "a json POST that times out is retried with a single body" {
+  rest 'post_json https://pulp.invalid/publications/ "{}"' 000 202
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = 202 ]
+  [ "${lines[-2]}" = '{"task": "/pulp/default/api/v3/tasks/1/"}' ]
+  [ "$(grep -c -- "--connect-timeout 10 --max-time 60 " "${STUB_DIR}/curl_calls")" -eq 2 ]
+}
+
+# bounded_show <timeouts> : pulp-cli is killed by timeout (124) <timeouts> times,
+# then answers; the timeout stand-in logs its arguments
+bounded_show() {
+  local bin="${STUB_DIR}/show-bin"
+  mkdir -p "$bin"
+  echo "$1" > "${STUB_DIR}/timeouts"
+  cat > "${bin}/timeout" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "${STUB_DIR}/timeout_calls"
+left=$(cat "${STUB_DIR}/timeouts")
+if ((left > 0)); then
+  echo $((left - 1)) > "${STUB_DIR}/timeouts"
+  exit 124
+fi
+shift 3
+exec "$@"
+STUB
+  chmod +x "${bin}/timeout"
+  repository_show 0
+}
+
+@test "a repository read killed by its timeout is retried until it answers" {
+  bounded_show 2
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .pulp_href <<< "${lines[-1]}")" = /pulp/default/api/v3/repositories/deb/apt/1/ ]
+  [ "$(head -n 1 "${STUB_DIR}/timeout_calls")" = "-k 10 120 pulp deb repository show --name apt-stable" ]
+  [ "$(wc -l < "${STUB_DIR}/timeout_calls")" -eq 3 ]
+  [ "$(tr '\n' ' ' < "${STUB_DIR}/sleeps")" = "5 10 " ]
+}
+
+@test "a repository read that always times out fails after four tries" {
+  bounded_show 4
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"::error::Cannot read repository apt-stable after 4 attempts"* ]]
+  [ ! -e "${STUB_DIR}/pulp_calls" ]
+}
+
+# refresh <curl answer> : refresh a stale token against an OIDC endpoint
+# stand-in that answers the json, or times out (000); echoes the token in use
+refresh() {
+  local bin="${STUB_DIR}/token-bin"
+  mkdir -p "$bin"
+  cat > "${bin}/curl" <<STUB
+#!/usr/bin/env bash
+echo "curl \$*" >> "${STUB_DIR}/curl_calls"
+[[ '$1' == 000 ]] && exit 28
+echo '$1'
+STUB
+  chmod +x "${bin}/curl"
+  run env PATH="${bin}:${PATH}" STUB_DIR="$STUB_DIR" PULP_URL=https://pulp.invalid \
+    PULP_TOKEN=old PULP_TOKEN_ISSUED_AT=0 PULP_OIDC_AUDIENCE=pulp \
+    ACTIONS_ID_TOKEN_REQUEST_URL=https://oidc.invalid ACTIONS_ID_TOKEN_REQUEST_TOKEN=placeholder \
+    GITHUB_ENV="${STUB_DIR}/env" \
+    bash -c 'source "$1"; refresh_pulp_token; echo "token=$PULP_TOKEN"' _ "${BATS_TEST_DIRNAME}/../lib/api.sh"
+}
+
+@test "a stale token is refreshed through a bounded request" {
+  refresh '{"value": "new"}'
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = token=new ]
+  grep -qx "PULP_TOKEN=new" "${STUB_DIR}/env"
+  grep -q -- "--connect-timeout 5 --max-time 15 --retry 5 " "${STUB_DIR}/curl_calls"
+}
+
+@test "a token refresh that times out keeps the current token" {
+  refresh 000
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = token=old ]
+  [ ! -e "${STUB_DIR}/env" ]
+}

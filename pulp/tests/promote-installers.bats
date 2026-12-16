@@ -136,7 +136,7 @@ lookups() {
   [ "$status" -eq 0 ]
   grep -q "pulp file repository show --name installers-monitoring-agent-26.10-testing-release" "${STUB_DIR}/calls"
   grep -q "pulp file repository show --name installers-monitoring-agent-26.10-stable" "${STUB_DIR}/calls"
-  grep -qx "POST bearer no-timeout https://pulp.invalid/pulp/default/api/v3/repositories/file/file/stable/modify/" "${STUB_DIR}/calls"
+  grep -qx "POST bearer timeout https://pulp.invalid/pulp/default/api/v3/repositories/file/file/stable/modify/" "${STUB_DIR}/calls"
   grep -qx 'BODY {"add_content_units":\["/pulp/default/api/v3/content/file/files/unit/"\]}' "${STUB_DIR}/calls"
   grep -q "GET bearer timeout https://content.invalid/default/installers/monitoring-agent/26.10/stable/windows/centreon-monitoring-agent-26.10.3.exe" "${STUB_DIR}/calls"
   [[ "$output" == *"sha256:       0123abcd"* ]]

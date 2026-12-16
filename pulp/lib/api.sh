@@ -36,7 +36,7 @@ refresh_pulp_token() {
     return 0
   fi
   token=$(
-    curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
+    curl -fsSL --connect-timeout 5 --max-time 15 --retry 5 --retry-delay 3 --retry-all-errors \
       -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
       -G --data-urlencode "audience=$PULP_OIDC_AUDIENCE" \
       "$ACTIONS_ID_TOKEN_REQUEST_URL" 2>/dev/null | jq -r '.value' 2>/dev/null
@@ -62,6 +62,7 @@ refresh_pulp_token() {
   fi
 }
 
+
 # wait for a pulp api task to complete. a failed poll request (network blip,
 # api 5xx) is retried like an unexpected state instead of aborting the caller
 # under set -e; the 600-attempt cap bounds the total wait (~30 min): under a
@@ -72,13 +73,13 @@ wait_task() {
   local state attempt
   for ((attempt = 0; attempt < 600; attempt++)); do
     refresh_pulp_token
-    state=$(curl -fsSL -H "Authorization: Bearer $PULP_TOKEN" "$PULP_URL$task_href" 2>/dev/null | jq -r '.state' 2>/dev/null) || state=""
+    state=$(curl -fsSL --connect-timeout 10 --max-time 30 -H "Authorization: Bearer $PULP_TOKEN" "$PULP_URL$task_href" 2>/dev/null | jq -r '.state' 2>/dev/null) || state=""
     case "$state" in
       completed)
         return 0
         ;;
       failed|canceled)
-        echo "::error::Task $task_href $state: $(curl -fsSL -H "Authorization: Bearer $PULP_TOKEN" "$PULP_URL$task_href" | jq -c '.error')"
+        echo "::error::Task $task_href $state: $(curl -fsSL --connect-timeout 10 --max-time 30 -H "Authorization: Bearer $PULP_TOKEN" "$PULP_URL$task_href" | jq -c '.error')"
         return 1
         ;;
       *)
@@ -89,14 +90,16 @@ wait_task() {
   echo "::error::Task $task_href did not complete in time (~30 min)"
   return 1
 }
-
 # upload a package through the pulp api, with retry on transient failures
-# (concurrent deliveries can race on artifact creation), echoes the task href
+# (concurrent deliveries can race on artifact creation), echoes the task href.
+# A stalled transfer is aborted (under 1 KiB/s for 2 min), not a slow one: a
+# fixed --max-time would cut large packages.
 pulp_upload() {
   local attempt response http_code body
   for attempt in 1 2 3 4 5; do
     refresh_pulp_token
-    response=$(curl -sS -H "Authorization: Bearer $PULP_TOKEN" -w $'\n%{http_code}' "$@" 2>/dev/null) || response=""
+    response=$(curl -sS --connect-timeout 10 --speed-limit 1024 --speed-time 120 \
+      -H "Authorization: Bearer $PULP_TOKEN" -w $'\n%{http_code}' "$@" 2>/dev/null) || response=""
     http_code=${response##*$'\n'}
     body=${response%$'\n'*}
     if [[ "$http_code" == "202" ]]; then
@@ -251,7 +254,7 @@ pulp_resource_exists() {
   local type_path=$1 name=$2 attempt response http_code count
   for attempt in 1 2 3 4; do
     refresh_pulp_token
-    response=$(curl -sS -H "Authorization: Bearer $PULP_TOKEN" -w $'\n%{http_code}' -G \
+    response=$(curl -sS --connect-timeout 10 --max-time 60 -H "Authorization: Bearer $PULP_TOKEN" -w $'\n%{http_code}' -G \
       --data-urlencode "name=$name" --data-urlencode "limit=1" \
       "$PULP_URL/$PULP_DOMAIN/api/v3/$type_path/" 2>/dev/null) || response=$'\n000'
     http_code="${response##*$'\n'}"
@@ -267,14 +270,15 @@ pulp_resource_exists() {
 }
 
 # echo the json record of a repository; pulp-cli has no http retry, so a
-# gateway blip on this read is retried here. Fails after 4 tries: callers run
+# gateway blip on this read is retried here. pulp-cli has no http timeout
+# either: timeout bounds it (120s, room for a cold api.json download). Fails after 4 tries: callers run
 # it in $(), so they must test its return code.
 # usage: pulp_repository_show <rpm|deb|file> <name>
 pulp_repository_show() {
   local type=$1 name=$2 attempt out
   for attempt in 1 2 3 4; do
     refresh_pulp_token
-    if out=$(pulp "$type" repository show --name "$name") && jq -e '.pulp_href | strings' <<< "$out" >/dev/null 2>&1; then
+    if out=$(timeout -k 10 120 pulp "$type" repository show --name "$name") && jq -e '.pulp_href | strings' <<< "$out" >/dev/null 2>&1; then
       printf '%s\n' "$out"
       return 0
     fi
@@ -329,7 +333,7 @@ post_json() {
   response=$'\n000'
   for attempt in 1 2 3 4; do
     refresh_pulp_token
-    response=$(curl -sS -H "Authorization: Bearer $PULP_TOKEN" -w $'\n%{http_code}' \
+    response=$(curl -sS --connect-timeout 10 --max-time 60 -H "Authorization: Bearer $PULP_TOKEN" -w $'\n%{http_code}' \
       -X POST -H "Content-Type: application/json" -d "$json" "$url" 2>/dev/null) || response=$'\n000'
     code="${response##*$'\n'}"
     case "$code" in
@@ -343,12 +347,13 @@ post_json() {
 # start a repository modify task, with retry on transient gateway failures:
 # it is the single most critical call of the flow (all uploaded content lands
 # in the repository through it) and add_content_units is idempotent, so
-# retrying is always safe. Echoes the task href.
+# retrying is always safe, a timed out POST included: a duplicate task
+# queues behind the first one on the repository. Echoes the task href.
 start_modify_task() {
   local url=$1 body_file=$2 attempt response http_code body
   for attempt in 1 2 3 4 5; do
     refresh_pulp_token
-    response=$(curl -sS -H "Authorization: Bearer $PULP_TOKEN" -w $'\n%{http_code}' \
+    response=$(curl -sS --connect-timeout 10 --max-time 60 -H "Authorization: Bearer $PULP_TOKEN" -w $'\n%{http_code}' \
       -X POST -H "Content-Type: application/json" \
       -d @"$body_file" "$url" 2>/dev/null) || response=""
     http_code=${response##*$'\n'}
@@ -384,10 +389,10 @@ latest_version_published() {
   shift 3
   [[ "$*" == *"--structured"* ]] && structured=true
   refresh_pulp_token
-  latest=$(pulp "$plugin" repository show --name "$repository" 2>/dev/null | jq -r '.latest_version_href // empty') || latest=""
+  latest=$(timeout -k 10 120 pulp "$plugin" repository show --name "$repository" 2>/dev/null | jq -r '.latest_version_href // empty') || latest=""
   if [[ -n "$latest" ]]; then
     count=$(
-      curl -fsSL --retry 3 --retry-delay 5 -H "Authorization: Bearer $PULP_TOKEN" -G \
+      curl -fsSL --connect-timeout 10 --max-time 60 --retry 3 --retry-delay 5 -H "Authorization: Bearer $PULP_TOKEN" -G \
         --data-urlencode "repository_version=$latest" --data-urlencode "limit=100" \
         "$PULP_URL/$PULP_DOMAIN/api/v3/publications/$publication_path/" 2>/dev/null |
         jq --argjson structured "$structured" '[.results[] | select(($structured | not) or .structured == true)] | length' 2>/dev/null
@@ -425,7 +430,7 @@ create_publication() {
     task=""
     for attempt in 1 2 3; do
       refresh_pulp_token
-      repo_href=$(pulp "$plugin" repository show --name "$repository" 2>/dev/null | jq -r '.pulp_href // empty') || repo_href=""
+      repo_href=$(timeout -k 10 120 pulp "$plugin" repository show --name "$repository" 2>/dev/null | jq -r '.pulp_href // empty') || repo_href=""
       if [[ -n "$repo_href" ]]; then
         if [[ "$*" == *"--structured"* ]]; then
           body_json=$(jq -nc --arg repo "$repo_href" '{repository: $repo, structured: true, simple: false}')
