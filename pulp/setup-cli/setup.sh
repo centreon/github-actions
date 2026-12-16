@@ -26,7 +26,7 @@ fi
 # the endpoint occasionally returns 503, and a single blip must not break
 # the whole delivery.
 PULP_TOKEN=$(
-  curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
+  curl -fsSL --connect-timeout 5 --max-time 15 --retry 5 --retry-delay 3 --retry-all-errors \
     -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
     -G --data-urlencode "audience=${AUDIENCE}" \
     "${ACTIONS_ID_TOKEN_REQUEST_URL}" | jq -r '.value'
@@ -72,10 +72,11 @@ pulp config create --overwrite \
 
 # fail fast on connectivity issues, scripts cannot distinguish
 # a missing resource from an unreachable server otherwise; retried with
-# backoff, the api gateway answers the odd 502
+# backoff, the api gateway answers the odd 502. pulp-cli has no http
+# timeout: timeout bounds each try (120s, room for the api.json download)
 STATUS_DELAYS=(10 20 40 60)
 for ((attempt = 1; ; attempt++)); do
-  if status_error=$(pulp status 2>&1 > /dev/null); then
+  if status_error=$(timeout -k 10 120 pulp status 2>&1 > /dev/null); then
     break
   fi
   if ((attempt > ${#STATUS_DELAYS[@]})); then
