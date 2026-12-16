@@ -218,7 +218,8 @@ rest() {
   echo '{"add_content_units": []}' > "${STUB_DIR}/body.json"
   cat > "${bin}/curl" <<'STUB'
 #!/usr/bin/env bash
-echo "curl $*" >> "${STUB_DIR}/curl_calls"
+args="$*"
+echo "curl ${args//$'\n'/ }" >> "${STUB_DIR}/curl_calls" # one line per call: -w holds a newline
 status=$(head -n 1 "${STUB_DIR}/statuses")
 sed -i 1d "${STUB_DIR}/statuses"
 case "$status" in
