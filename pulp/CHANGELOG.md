@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/centreon/github-actions/compare/pulp/v1.3.0...pulp/v1.4.0) (2026-12-16)
+
+
+### Features
+
+* **pulp:** add the installers-promotion action with retried reads ([#38](https://github.com/centreon/github-actions/issues/38)) ([4a8a29d](https://github.com/centreon/github-actions/commit/4a8a29db97f71a0f907c7ea8fac7c721fcd38998))
+
 ## [1.3.0](https://github.com/centreon/github-actions/compare/pulp/v1.2.2...pulp/v1.3.0) (2026-12-15)
 
 
