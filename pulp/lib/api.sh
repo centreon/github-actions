@@ -62,6 +62,34 @@ refresh_pulp_token() {
   fi
 }
 
+
+# wait for a pulp api task to complete. a failed poll request (network blip,
+# api 5xx) is retried like an unexpected state instead of aborting the caller
+# under set -e; the 600-attempt cap bounds the total wait (~30 min): under a
+# full-matrix delivery the publication of a large repository can sit several
+# minutes in the worker queue before its ~5 min of actual execution.
+wait_task() {
+  local task_href=$1
+  local state attempt
+  for ((attempt = 0; attempt < 600; attempt++)); do
+    refresh_pulp_token
+    state=$(curl -fsSL --connect-timeout 10 --max-time 30 -H "Authorization: Bearer $PULP_TOKEN" "$PULP_URL$task_href" 2>/dev/null | jq -r '.state' 2>/dev/null) || state=""
+    case "$state" in
+      completed)
+        return 0
+        ;;
+      failed|canceled)
+        echo "::error::Task $task_href $state: $(curl -fsSL --connect-timeout 10 --max-time 30 -H "Authorization: Bearer $PULP_TOKEN" "$PULP_URL$task_href" | jq -c '.error')"
+        return 1
+        ;;
+      *)
+        sleep 3
+        ;;
+    esac
+  done
+  echo "::error::Task $task_href did not complete in time (~30 min)"
+  return 1
+}
 # upload a package through the pulp api, with retry on transient failures
 # (concurrent deliveries can race on artifact creation), echoes the task href.
 # A stalled transfer is aborted (under 1 KiB/s for 2 min), not a slow one: a
