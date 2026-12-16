@@ -17,6 +17,7 @@ setup() {
   # FLAKY: an api path that answers 502 twice before answering, after
   # FLAKY_SKIP requests to it answered normally
   # DENIED: an api path that answers 403
+  # EXISTING=1: the lookup by sha256 and relative path finds the unit
   cat > "${STUB_DIR}/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 url="${*: -1}"
@@ -66,6 +67,13 @@ case "$url" in
   */api/v3/content/file/files/)
     if [[ "$method" == POST ]]; then
       answer '{"task": "/pulp/default/api/v3/tasks/upload/"}' 202
+    else
+      answer '{"results": []}' 200
+    fi
+    ;;
+  */api/v3/content/file/files/\?sha256=*)
+    if [[ "${EXISTING:-0}" == 1 ]]; then
+      answer '{"results": [{"pulp_href": "/pulp/default/api/v3/content/file/files/new/"}]}' 200
     else
       answer '{"results": []}' 200
     fi
@@ -264,4 +272,29 @@ deliver() {
   [[ "$output" == *"answered HTTP 403"* ]]
   [[ "$output" == *"could not be listed to remove its superseded builds"* ]]
   [ "$(grep -c "GET bearer .*repository_version=" "${STUB_DIR}/calls")" -eq 1 ]
+}
+
+@test "an identical file already in pulp is reused, not uploaded again" {
+  deliver EXISTING=1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"content unit already exists"* ]]
+  grep -q "GET bearer https://pulp.invalid/default/api/v3/content/file/files/?sha256=.*&relative_path=el9%2Fbuild-2.bin" "${STUB_DIR}/calls"
+  ! grep -q "^POST bearer https://pulp.invalid/default/api/v3/content/file/files/$" "${STUB_DIR}/calls"
+  ! grep -q "unexpected url" "${STUB_DIR}/calls"
+}
+
+@test "the lookup of an existing unit is retried through a gateway error" {
+  deliver EXISTING=1 FLAKY=sha256=
+  [ "$status" -eq 0 ]
+  [ "$(grep -c "^flaky" "${STUB_DIR}/calls")" -eq 2 ]
+  [[ "$output" == *"content unit already exists"* ]]
+  ! grep -q "^POST bearer https://pulp.invalid/default/api/v3/content/file/files/$" "${STUB_DIR}/calls"
+}
+
+@test "a lookup of an existing unit that keeps failing falls back to the upload" {
+  deliver UNREADABLE=sha256=
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"could not look up an existing unit of build-2.bin, uploading it"* ]]
+  [ "$(grep -c "^GET bearer .*sha256=" "${STUB_DIR}/calls")" -eq 4 ]
+  grep -q "^POST bearer https://pulp.invalid/default/api/v3/content/file/files/$" "${STUB_DIR}/calls"
 }
