@@ -42,7 +42,11 @@ sed -i 1d "${BATS_TEST_TMPDIR}/status"
 echo "Error: \$line" >&2
 exit 1
 STUB
-  printf '#!/bin/sh\necho %s\n' "'{\"value\": \"placeholder\"}'" > "$bin/curl"
+  cat > "$bin/curl" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >> "${BATS_TEST_TMPDIR}/curl.calls"
+echo '{"value": "placeholder"}'
+STUB
   printf '#!/bin/sh\necho "$1" >> "%s"\n' "${BATS_TEST_TMPDIR}/sleeps" > "$bin/sleep"
   chmod +x "$bin/pulp" "$bin/curl" "$bin/sleep"
 }
@@ -71,4 +75,11 @@ setup_cli_status() {
   [ "$(grep -c '::error::' <<< "$output")" -eq 1 ]
   [[ "$output" == *"503 Service Unavailable"* ]]
   [[ "$output" == *"is not reachable"* ]]
+}
+
+@test "the OIDC token request is bounded" {
+  status_sequence ok
+  setup_cli_status
+  [ "$status" -eq 0 ]
+  grep -q -- "--connect-timeout 5 --max-time 15 --retry 5 " "${BATS_TEST_TMPDIR}/curl.calls"
 }
