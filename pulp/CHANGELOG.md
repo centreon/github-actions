@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/centreon/github-actions/compare/pulp/v1.4.0...pulp/v1.4.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **pulp:** bound the remaining Pulp calls with timeouts ([#40](https://github.com/centreon/github-actions/issues/40)) ([028ae6a](https://github.com/centreon/github-actions/commit/028ae6a3e6cff4ebcefc820cdf7b523374fa5573))
+
 ## [1.4.0](https://github.com/centreon/github-actions/compare/pulp/v1.3.0...pulp/v1.4.0) (2026-12-16)
 
 
