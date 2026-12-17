@@ -3,6 +3,7 @@
 # Input (env): PATHS, the files to check; empty for every tracked YAML file.
 set -euo pipefail
 
+# renovate: datasource=pypi depName=pyyaml
 PYYAML_VERSION="6.0.3"
 
 python="python3"
