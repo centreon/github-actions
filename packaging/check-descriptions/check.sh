@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # renovate: datasource=pypi depName=pyyaml
-PYYAML_VERSION="6.0.3"
+PYYAML_VERSION="6.0.4"
 
 python="python3"
 if ! python3 -c "import yaml" 2> /dev/null; then
