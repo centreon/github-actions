@@ -4,6 +4,7 @@
 set -euo pipefail
 
 REPORTS_DIRECTORY="${REPORTS_DIRECTORY:-}"
+# renovate: datasource=npm depName=mochawesome-merge
 MOCHAWESOME_MERGE_VERSION="5.1.1"
 
 if [[ -z "$REPORTS_DIRECTORY" ]]; then

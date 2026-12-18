@@ -1,0 +1,59 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommitTypeAll(fix)"
+  ],
+  "semanticCommitScope": "deps",
+  "labels": ["dependencies"],
+  "prHourlyLimit": 0,
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Tool versions annotated with a '# renovate: datasource=... depName=...' comment on the line above",
+      "managerFilePatterns": ["/\\.ya?ml$/", "/\\.sh$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION[:=] ?\"(?<currentValue>[^\"]+)\""
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Exact pip pins of the install commands in scripts",
+      "managerFilePatterns": ["/\\.sh$/"],
+      "matchStrings": [
+        "\"(?<depName>[A-Za-z0-9._-]+)==(?<currentValue>[0-9][^\"\\s]*)\""
+      ],
+      "datasourceTemplate": "pypi"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "One pull request for the minor, patch and digest updates of all actions, one for the majors",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions",
+      "addLabels": ["gha"]
+    },
+    {
+      "description": "Centreon's own security workflows are called by their branch on purpose",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["centreon/security-tools"],
+      "enabled": false
+    },
+    {
+      "description": "A new Node.js major or Python minor changes what callers run: it only opens on request from the dependency dashboard",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["node", "python"],
+      "matchUpdateTypes": ["major", "minor"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "pulp-cli-deb requires a pulp-cli range: both move together",
+      "matchDatasources": ["pypi"],
+      "matchPackageNames": ["pulp-cli", "pulp-cli-deb"],
+      "groupName": "pulp-cli"
+    }
+  ]
+}
