@@ -38,16 +38,20 @@ package would force all the others to a new major.
 
 In the calling repository:
 
-- allow `centreon/github-actions` in the SHA pinning check, as for
-  `centreon/security-tools`;
-- make Dependabot ignore it, the major tag already brings the updates:
+- allow `centreon/github-actions/` in the SHA pinning check, as for
+  `centreon/security-tools`. Keep the trailing slash: the check matches by prefix, and
+  without it the entry also exempts the other repositories whose name starts the same
+  way. A repository linted by [`lint/workflows`](lint/README.md) has nothing to do,
+  the exemption is built in;
+- make Dependabot ignore the repository, the major tag already brings the updates.
+  Dependabot names an action after its repository, so no wildcard is needed:
 
   ```yaml
   # .github/dependabot.yml
   - package-ecosystem: github-actions
     directory: "/"
     ignore:
-      - dependency-name: "centreon/github-actions*"
+      - dependency-name: "centreon/github-actions"
   ```
 
 ## Versioning and releases
