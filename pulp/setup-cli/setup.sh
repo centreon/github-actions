@@ -5,7 +5,7 @@ set -euo pipefail
 
 if ! command -v pulp > /dev/null 2>&1; then
   echo "[INFO] Installing pulp-cli"
-  pip install --quiet "pulp-cli==0.37.1" "pulp-cli-deb==0.4.3"
+  pip install --quiet "pulp-cli==0.41.2" "pulp-cli-deb==0.6.0"
 fi
 
 # an unset org variable is forwarded as "": fail loudly rather than
