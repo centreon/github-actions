@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.2](https://github.com/centreon/github-actions/compare/pulp/v1.4.1...pulp/v1.4.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** update pulp-cli ([#48](https://github.com/centreon/github-actions/issues/48)) ([f88f9b9](https://github.com/centreon/github-actions/commit/f88f9b9b6cf4ce8bd0c728ee9b938645b0432aa8))
+
 ## [1.4.1](https://github.com/centreon/github-actions/compare/pulp/v1.4.0...pulp/v1.4.1) (2026-12-16)
 
 
