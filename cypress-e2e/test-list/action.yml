@@ -93,7 +93,7 @@ runs:
       id: ai_primary
       if: ${{ steps.changes.outputs.changed == 'true' }}
       continue-on-error: true
-      uses: actions/ai-inference@334892bb203895caaed82ec52d23c1ed9385151e # v2.0.4
+      uses: actions/ai-inference@a7805884c80886efc241e94a5351df715968a0ad # v2.1.1
       with:
         model: ${{ inputs.model_primary }}
         prompt-file: ${{ inputs.prompt_file || format('{0}/select-features.prompt.yml', github.action_path) }}
@@ -115,7 +115,7 @@ runs:
       id: ai_fallback
       if: ${{ steps.changes.outputs.changed == 'true' && steps.ai_primary.outcome == 'failure' }}
       continue-on-error: true
-      uses: actions/ai-inference@334892bb203895caaed82ec52d23c1ed9385151e # v2.0.4
+      uses: actions/ai-inference@a7805884c80886efc241e94a5351df715968a0ad # v2.1.1
       with:
         model: ${{ inputs.model_fallback }}
         prompt-file: ${{ inputs.prompt_file || format('{0}/select-features.prompt.yml', github.action_path) }}
