@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/centreon/github-actions/compare/packaging/v1.0.2...packaging/v1.0.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** update dependency pyyaml to v6.0.5 ([#52](https://github.com/centreon/github-actions/issues/52)) ([f9c9328](https://github.com/centreon/github-actions/commit/f9c9328ffb7a6c5daa1890fdf183b3998a99d5dd))
+
 ## [1.0.2](https://github.com/centreon/github-actions/compare/packaging/v1.0.1...packaging/v1.0.2) (2026-12-21)
 
 
