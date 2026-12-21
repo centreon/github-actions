@@ -43,6 +43,12 @@
       "enabled": false
     },
     {
+      "description": "Runtime versions get their own pull request: their approval must not hold back the actions",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["node", "python"],
+      "groupName": "Node.js and Python runtimes"
+    },
+    {
       "description": "A new Node.js major or Python minor changes what callers run: it only opens on request from the dependency dashboard",
       "matchManagers": ["github-actions"],
       "matchDepNames": ["node", "python"],
