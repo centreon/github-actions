@@ -1,0 +1,63 @@
+name: "promote docker candidate"
+description: >
+  Apply validated tags to a candidate image by digest, no rebuild
+  (docker buildx imagetools create), then check every tag resolves to that
+  digest. When guard_ref is set, tags are not moved back if a newer commit of
+  guard_ref touching guard_paths exists. Needs a registry login and buildx.
+inputs:
+  image:
+    description: "Image ref, no tag (e.g. registry/project/name)"
+    required: true
+  digest:
+    description: "Candidate index digest (sha256:...)"
+    required: true
+  tags:
+    description: "Tags to apply, whitespace-separated, empty entries ignored"
+    required: true
+  guard_ref:
+    description: "Branch the promoted commit must still be the head of, empty to skip the race guard"
+    required: false
+    default: ""
+  guard_paths:
+    description: "Newline-separated path globs: a newer guard_ref commit touching one of them blocks the promotion"
+    required: false
+    default: ""
+  sha:
+    description: "Commit the candidate was built from"
+    required: false
+    default: ""
+  github_token:
+    description: "Token for the GitHub compare API, used by the race guard"
+    required: false
+    default: ""
+
+outputs:
+  promoted:
+    description: "true when at least one tag was applied"
+    value: ${{ steps.promote.outputs.promoted }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check no newer commit of the branch will promote its tags
+      id: race-guard
+      if: inputs.guard_ref != ''
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        REPOSITORY: ${{ github.repository }}
+        SHA: ${{ inputs.sha }}
+        GUARD_REF: ${{ inputs.guard_ref }}
+        GUARD_PATHS: ${{ inputs.guard_paths }}
+      run: ${{ github.action_path }}/race-guard.sh
+
+    - name: Promote validated tags (retag by digest, no rebuild)
+      id: promote
+      shell: bash
+      env:
+        IMAGE_BASE: ${{ inputs.image }}
+        DIGEST: ${{ inputs.digest }}
+        PROMOTE_TAGS: ${{ inputs.tags }}
+        GUARD_REF: ${{ inputs.guard_ref }}
+        IS_HEAD: ${{ steps.race-guard.outputs.is_head }}
+      run: ${{ github.action_path }}/promote.sh

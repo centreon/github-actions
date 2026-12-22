@@ -23,6 +23,7 @@
     "packaging": { "component": "packaging" },
     "lint": { "component": "lint" },
     "xray": { "component": "xray" },
-    "cypress-e2e": { "component": "cypress-e2e" }
+    "cypress-e2e": { "component": "cypress-e2e" },
+    "docker": { "component": "docker" }
   }
 }

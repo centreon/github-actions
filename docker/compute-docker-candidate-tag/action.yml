@@ -1,0 +1,55 @@
+name: "compute docker candidate tag"
+description: >
+  Compute the Docker tags of a build. Candidate refs (develop, dev-X.Y.x,
+  release/hotfix-X.Y-next, testing bundle tags) push ci-<run_id>-<attempt>,
+  their floating tags being applied later by promote-docker-candidate. Other
+  refs push their sanitized name, reserved names are rejected.
+inputs:
+  ref:
+    description: "Raw git ref (github.head_ref || github.ref_name)"
+    required: true
+  ref_type:
+    description: "github.ref_type"
+    required: true
+  major_version:
+    description: "Major version (e.g. 26.10)"
+    required: true
+  minor_version:
+    description: "Minor version"
+    required: true
+
+outputs:
+  tag:
+    description: "Target tag of the ref"
+    value: ${{ steps.compute.outputs.tag }}
+  push_tag:
+    description: "Tag pushed by the build: the ci-* candidate or tag"
+    value: ${{ steps.compute.outputs.push_tag }}
+  candidate:
+    description: "true when the build pushes a ci-* candidate"
+    value: ${{ steps.compute.outputs.candidate }}
+  guard_ref:
+    description: "Branch checked by the race guard before promotion, empty if none"
+    value: ${{ steps.compute.outputs.guard_ref }}
+  additional_tag:
+    description: "Extra floating tag, empty if none"
+    value: ${{ steps.compute.outputs.additional_tag }}
+  version_tag:
+    description: "Deterministic <major>.<minor> tag, empty if none"
+    value: ${{ steps.compute.outputs.version_tag }}
+  line_tag:
+    description: "release/hotfix-X.Y-next tag moved by a testing bundle, empty if none"
+    value: ${{ steps.compute.outputs.line_tag }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Compute Docker candidate tag
+      id: compute
+      shell: bash
+      env:
+        RAW_REF: ${{ inputs.ref }}
+        REF_TYPE: ${{ inputs.ref_type }}
+        MAJOR_VERSION: ${{ inputs.major_version }}
+        MINOR_VERSION: ${{ inputs.minor_version }}
+      run: ${{ github.action_path }}/compute.sh
