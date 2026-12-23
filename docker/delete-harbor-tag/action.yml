@@ -1,0 +1,38 @@
+name: "delete harbor tag"
+description: >
+  Delete one tag of a Harbor repository, not its artifact (that would drop
+  the other tags of the same digest). A missing tag is not an error.
+inputs:
+  registry_url:
+    description: "Harbor registry URL including the project (e.g. host/project[/subpath])"
+    required: true
+  username:
+    description: "Harbor user allowed to delete tags"
+    required: true
+  password:
+    description: "Harbor token of username"
+    required: true
+  image_name:
+    description: "Repository name under registry_url"
+    required: true
+  tag:
+    description: "Tag to delete"
+    required: true
+  digest:
+    description: "Artifact digest the tag points to, the tag itself is used when empty"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Delete the tag on Harbor
+      shell: bash
+      env:
+        REGISTRY_URL: ${{ inputs.registry_url }}
+        HARBOR_USERNAME: ${{ inputs.username }}
+        HARBOR_TOKEN: ${{ inputs.password }}
+        IMAGE_NAME: ${{ inputs.image_name }}
+        TAG: ${{ inputs.tag }}
+        DIGEST: ${{ inputs.digest }}
+      run: ${{ github.action_path }}/delete.sh

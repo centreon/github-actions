@@ -99,6 +99,25 @@ jobs:
           [[ "$PACKAGE_EXTENSION" == "deb" && "$PACKAGE_DISTRIB_NAME" == "deb12u1" ]]
           [[ "$DISTRIB_FAMILY" == "debian" && "$PACKAGE_DISTRIB" == "bookworm" ]]
 
+      - name: Smoke test the wiring of docker/compute-docker-candidate-tag
+        id: docker-tag-smoke
+        uses: $/docker/compute-docker-candidate-tag
+        with:
+          ref: dev-26.10.x
+          ref_type: branch
+          major_version: "26.10"
+          minor_version: "0"
+
+      - name: Check the smoke-tested docker tags
+        env:
+          TAG: ${{ steps.docker-tag-smoke.outputs.tag }}
+          PUSH_TAG: ${{ steps.docker-tag-smoke.outputs.push_tag }}
+          CANDIDATE: ${{ steps.docker-tag-smoke.outputs.candidate }}
+          GUARD_REF: ${{ steps.docker-tag-smoke.outputs.guard_ref }}
+        run: |
+          [[ "$TAG" == "26.10" && "$PUSH_TAG" == "ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]]
+          [[ "$CANDIDATE" == "true" && "$GUARD_REF" == "dev-26.10.x" ]]
+
       # dry run: builds a tarball on a real runner and uploads nothing. Last step:
       # the action renames the archived directory in the workspace
       - name: Smoke test the wiring of download-site/sources-delivery
